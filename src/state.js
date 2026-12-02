@@ -6,6 +6,8 @@ export const DEFAULT_STATE = {
   tenureYears: "",
   startYear: "",
   startMonth: "",
+  depositDay: "",
+  emiDay: "",
   initialRate: "",
   autoCalcEmi: true,
   customEmi: "",

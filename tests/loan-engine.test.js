@@ -7,6 +7,8 @@ test("fresh state has no sample scenario", () => {
   const state = createFreshDefaultState();
   assert.equal(state.principal, "");
   assert.equal(state.tenureYears, "");
+  assert.equal(state.depositDay, "");
+  assert.equal(state.emiDay, "");
   assert.equal(state.roiResets.length, 0);
   assert.deepEqual(state.overrides, {});
 });
@@ -37,4 +39,136 @@ test("a basic loan simulation produces amortization rows", () => {
   assert.equal(result.rows.length, 12);
   assert.ok(result.initialEmi > 0);
   assert.ok(result.totalInterest > 0);
+});
+
+
+test("multiple eligible tranches sweep in the same month", () => {
+  const state = createFreshDefaultState();
+  Object.assign(state, {
+    principal: 1_000_000,
+    tenureYears: 10,
+    startYear: 2026,
+    startMonth: 1,
+    initialRate: 8,
+    initialOdBalance: 350_000,
+    minOdBuffer: 50_000,
+    trancheSize: 100_000,
+    maxTranches: 0,
+    autoCalcEmi: true,
+    restructureMode: "reduce_emi"
+  });
+  const result = simulate(state);
+  assert.equal(result.trancheEvents.filter(event => event.month === 1).length, 3);
+  assert.equal(result.trancheEvents.filter(event => event.month === 1).reduce((sum, event) => sum + event.sweptAmt, 0), 300_000);
+  assert.equal(result.rows[0].odBalance, 50_000);
+});
+
+test("maximum tranche count still limits same-month sweeps", () => {
+  const state = createFreshDefaultState();
+  Object.assign(state, {
+    principal: 1_000_000,
+    tenureYears: 10,
+    startYear: 2026,
+    startMonth: 1,
+    initialRate: 8,
+    initialOdBalance: 350_000,
+    minOdBuffer: 50_000,
+    trancheSize: 100_000,
+    maxTranches: 2,
+    autoCalcEmi: true,
+    restructureMode: "reduce_emi"
+  });
+  const result = simulate(state);
+  assert.equal(result.trancheEvents.filter(event => event.month === 1).length, 2);
+  assert.equal(result.rows[0].odBalance, 150_000);
+});
+
+
+test("blank day inputs use day 1 deposits and day 5 EMI defaults", () => {
+  const state = createFreshDefaultState();
+  Object.assign(state, {
+    principal: 1_000_000,
+    tenureYears: 1,
+    startYear: 2026,
+    startMonth: 1,
+    initialRate: 8.5,
+    autoCalcEmi: true
+  });
+  const result = simulate(state);
+  assert.equal(result.rows[0].depositDay, 1);
+  assert.equal(result.rows[0].emiDay, 5);
+});
+
+test("earlier OD deposits reduce daily interest from the selected deposit date", () => {
+  const base = createFreshDefaultState();
+  Object.assign(base, {
+    principal: 1_000_000,
+    tenureYears: 1,
+    startYear: 2026,
+    startMonth: 1,
+    initialRate: 12,
+    autoCalcEmi: false,
+    customEmi: 10_000,
+    baseOdDeposit: 100_000,
+    odVariance: 0,
+    adhocDrag: 0,
+    trancheSize: 0,
+    depositDay: 1,
+    emiDay: 5,
+    odOffsetMode: "offset_interest"
+  });
+  const early = simulate(base);
+  const late = simulate({ ...base, depositDay: 6 });
+  assert.ok(early.rows[0].interest < late.rows[0].interest);
+  assert.equal(early.rows[0].deposit, 100_000);
+  assert.equal(late.rows[0].deposit, 100_000);
+});
+
+test("earlier EMI dates reduce interest by amortizing principal sooner", () => {
+  const base = createFreshDefaultState();
+  Object.assign(base, {
+    principal: 1_000_000,
+    tenureYears: 1,
+    startYear: 2026,
+    startMonth: 1,
+    initialRate: 12,
+    autoCalcEmi: false,
+    customEmi: 20_000,
+    depositDay: 1,
+    baseOdDeposit: 0,
+    trancheSize: 0,
+    odOffsetMode: "separate_pool"
+  });
+  const early = simulate({ ...base, emiDay: 5 });
+  const late = simulate({ ...base, emiDay: 15 });
+  assert.ok(early.rows[0].interest < late.rows[0].interest);
+});
+
+test("actual/actual daily accrual uses 365 or 366 days and clamps day 31", () => {
+  function februaryState(year) {
+    const state = createFreshDefaultState();
+    Object.assign(state, {
+      principal: 1_000_000,
+      tenureYears: 1,
+      startYear: year,
+      startMonth: 2,
+      initialRate: 10,
+      autoCalcEmi: false,
+      customEmi: 1,
+      depositDay: 31,
+      emiDay: 31,
+      odOffsetMode: "separate_pool"
+    });
+    return state;
+  }
+  const normal = simulate(februaryState(2023)).rows[0];
+  const leap = simulate(februaryState(2024)).rows[0];
+  assert.equal(normal.daysInMonth, 28);
+  assert.equal(normal.depositDay, 28);
+  assert.equal(normal.emiDay, 28);
+  assert.equal(leap.daysInMonth, 29);
+  assert.equal(leap.depositDay, 29);
+  assert.equal(leap.emiDay, 29);
+  assert.ok(Math.abs(normal.interest - (1_000_000 * 0.10 * 28 / 365)) < 0.01);
+  assert.ok(Math.abs(leap.interest - (1_000_000 * 0.10 * 29 / 366)) < 0.01);
 });

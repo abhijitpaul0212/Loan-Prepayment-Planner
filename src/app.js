@@ -819,6 +819,8 @@ function syncInputsFromState() {
   document.getElementById("tenureYears").value = state.tenureYears;
   document.getElementById("startYear").value = state.startYear;
   document.getElementById("startMonth").value = state.startMonth;
+  document.getElementById("depositDay").value = state.depositDay;
+  document.getElementById("emiDay").value = state.emiDay;
   document.getElementById("initialRate").value = state.initialRate;
   document.getElementById("autoCalcEmi").checked = Boolean(state.autoCalcEmi);
   document.getElementById("customEmi").value = state.customEmi;
@@ -891,6 +893,8 @@ function bindEvents() {
     "tenureYears",
     "startYear",
     "startMonth",
+    "depositDay",
+    "emiDay",
     "initialRate",
     "customEmi",
     "initialOdBalance",
@@ -1034,7 +1038,11 @@ window.addEventListener("DOMContentLoaded", () => {
   hydrateSavedSessions();
 });
 
-window.addEventListener("pageshow", () => {
-  resetEverythingToDefaults("");
-  hydrateSavedSessions();
+window.addEventListener("pageshow", event => {
+  // DOMContentLoaded already initializes a normal page load. Rehydrate only
+  // when the browser restores this page from the back/forward cache.
+  if (event.persisted) {
+    resetEverythingToDefaults("");
+    hydrateSavedSessions();
+  }
 });

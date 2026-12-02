@@ -48,6 +48,9 @@ The production-ready static site is written to `dist/`.
 
 - **No framework or runtime dependency:** the application remains plain JavaScript and CSS. Vite is used only for the local development server and production build.
 - **Calculation/UI separation:** `src/core/loan-engine.js` receives the current state as an argument and returns simulation results. It does not read or manipulate the DOM.
+- **Single application entry point:** `index.html` contains markup only and loads `src/app.js` as its sole application module. The former inline application script has been retired to prevent duplicate logic and event handlers.
+- **Daily interest accrual:** interest accrues each calendar day using actual/actual day count (365 or 366 days in the calendar year). The loan starts on day 1 of the selected start month. OD deposits default to day 1 and EMI defaults to day 5 when their fields are left blank. Dates beyond a month's length are clamped to month-end.
+- **Legacy session compatibility:** saved snapshots that predate the deposit-day and EMI-day fields are merged with the new blank defaults, preserving the previous saved fields and behaviour.
 - **Blank new sessions:** all user-editable numeric/text fields start empty; ROI reset events and month overrides start empty. No sample scenario is loaded.
 - **Browser persistence:** saved sessions continue to use the existing IndexedDB and `localStorage` keys, so existing browser-saved sessions remain compatible.
 - **Existing data format:** session JSON and ledger CSV exports retain their existing formats.
