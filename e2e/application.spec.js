@@ -1,5 +1,14 @@
 import { test, expect } from "@playwright/test";
 
+test.beforeEach(async ({ page }) => {
+  // Force the browser download/upload fallback rather than native OS pickers.
+  await page.addInitScript(() => {
+    for (const key of ['showDirectoryPicker', 'showSaveFilePicker', 'showOpenFilePicker']) {
+      Object.defineProperty(window, key, { value: undefined, configurable: true });
+    }
+  });
+});
+
 async function fillScenario(page) {
   await page.goto("/");
   await page.locator("#principal").fill("135000000");
@@ -79,6 +88,7 @@ test("JSON backup downloads and can be uploaded to restore the complete session"
   expect(payload.session.stateSnapshot.initialOdAccountingMode).toBe("net_disbursement");
 
   await page.locator("#btnResetDefaults").click();
+  await page.locator("#btnRestoreSessionFile").click();
   await page.locator("#sessionFileInput").setInputFiles({
     name: "roundtrip.json",
     mimeType: "application/json",
