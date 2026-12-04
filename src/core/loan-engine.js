@@ -318,6 +318,9 @@ export function simulate(state) {
         basePrin = Math.max(0, basePrin - principalPaid);
       }
     }
+
+    // Preserve the baseline principal series used by the existing comparison chart.
+    if (rows[m - 1]) rows[m - 1].baseClosingPrin = basePrin;
   }
 
   const payoffMonthRow = rows.find(row => row.closingPrin <= 0);
