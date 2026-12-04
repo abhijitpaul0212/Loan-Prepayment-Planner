@@ -267,6 +267,28 @@ test("baseline remains unchanged by ROI resets and savings use accrued-interest 
 });
 
 
+test("baseline interest is independent of OD scenario payoff timing", () => {
+  const base = createFreshDefaultState();
+  Object.assign(base, {
+    principal: 13_500_000, tenureYears: 27, startYear: 2028, startMonth: 1,
+    initialRate: 8.5, autoCalcEmi: true, initialOdBalance: 0,
+    baseOdDeposit: 0, odVariance: 0, adhocDrag: 0, trancheSize: 0,
+    depositDay: 1, emiDay: 5, odOffsetMode: "offset_interest",
+    initialOdAccountingMode: "offset_only"
+  });
+
+  const noOd = simulate(base);
+  const initialOdOnly = simulate({ ...base, initialOdBalance: 1_000_000 });
+  const recurringOd = simulate({
+    ...base, initialOdBalance: 1_000_000, baseOdDeposit: 25_000
+  });
+
+  assert.ok(initialOdOnly.payoffMonths > recurringOd.payoffMonths);
+  assert.equal(initialOdOnly.baseTotalInterest, noOd.totalInterest);
+  assert.equal(recurringOd.baseTotalInterest, noOd.totalInterest);
+  assert.equal(initialOdOnly.baseTotalInterest, recurringOd.baseTotalInterest);
+});
+
 test("zero-interest loans amortize principal evenly without interest", () => {
   const state = createFreshDefaultState();
   Object.assign(state, {
