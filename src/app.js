@@ -588,9 +588,9 @@ function renderKpis(sim) {
       cls: hasLoan ? "info" : ""
     },
     {
-      label: "Interest Paid & Saved",
+      label: "Interest Accrued & Saved",
       val: hasLoan ? `${fmtCroresOrLakhs(sim.interestSaved)} saved` : "₹0.00L saved",
-      sub: `Paid: ${fmtCroresOrLakhs(sim.totalInterest)} vs. ${fmtCroresOrLakhs(sim.baseTotalInterest)} base`,
+      sub: `Accrued: ${fmtCroresOrLakhs(sim.totalInterest)} vs. ${fmtCroresOrLakhs(sim.baseTotalInterest)} base`,
       cls: hasLoan ? "good" : ""
     },
     {
@@ -712,7 +712,7 @@ function renderLedger(sim) {
   const filter = document.getElementById("ledgerFilter").value;
   const tbody = document.getElementById("ledgerBody");
   if (!sim.rows.length) {
-    tbody.innerHTML = `<tr><td colspan="9" class="empty-ledger">No schedule rows yet. Enter Loan Principal and Tenure (Years) to populate the month-by-month ledger.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="12" class="empty-ledger">No schedule rows yet. Enter Loan Principal and Tenure (Years) to populate the month-by-month ledger.</td></tr>`;
     return;
   }
 
@@ -735,8 +735,11 @@ function renderLedger(sim) {
         <td>${r.label}</td>
         <td>${r.rate.toFixed(2)}%</td>
         <td>${fmtINR(r.openingPrin)}</td>
+        <td>${fmtINR(r.openingAccruedInterest)}</td>
         <td>${fmtINR(r.emiPaid)}</td>
         <td>${fmtINR(r.interest)}</td>
+        <td>${fmtINR(r.interestPaid)}</td>
+        <td>${fmtINR(r.closingAccruedInterest)}</td>
         <td>${fmtINR(r.prinAmortized)}</td>
         <td>
           <div>+${fmtINR(r.deposit)} <input type="number" class="override-input" data-m="${r.monthIndex}" value="${hasOverride ? state.overrides[r.monthIndex] : ""}" placeholder="Auto" autocomplete="off" title="Override OD deposit for month #${r.monthIndex}" /></div>
@@ -1000,15 +1003,18 @@ function bindEvents() {
 
   document.getElementById("btnExportCsv").addEventListener("click", () => {
     const sim = simulate(state);
-    const headers = ["Month","Active ROI (%)","Opening Principal","EMI Paid","Interest","Principal Amortized","OD Deposit","OD Balance","Action","Closing Principal"];
+    const headers = ["Month","Active ROI (%)","Opening Principal","Opening Accrued Interest","EMI Paid","Current Month Interest Accrued","Interest Paid From EMI","Closing Accrued Interest","Principal Amortized","OD Deposit","OD Balance","Action","Closing Principal"];
     const lines = [headers.join(",")];
     sim.rows.forEach(r => {
       const vals = [
         `"${r.label}"`,
         r.rate.toFixed(2),
         Math.round(r.openingPrin),
+        Math.round(r.openingAccruedInterest),
         Math.round(r.emiPaid),
         Math.round(r.interest),
+        Math.round(r.interestPaid),
+        Math.round(r.closingAccruedInterest),
         Math.round(r.prinAmortized),
         Math.round(r.deposit),
         Math.round(r.odBalance),
