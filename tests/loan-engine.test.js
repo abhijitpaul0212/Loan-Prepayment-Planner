@@ -172,3 +172,16 @@ test("actual/actual daily accrual uses 365 or 366 days and clamps day 31", () =>
   assert.ok(Math.abs(normal.interest - (1_000_000 * 0.10 * 28 / 365)) < 0.01);
   assert.ok(Math.abs(leap.interest - (1_000_000 * 0.10 * 29 / 366)) < 0.01);
 });
+
+
+test("ledger reconciles monthly interest accrued, interest paid, and carried interest", () => {
+  const state = createFreshDefaultState();
+  Object.assign(state, { principal: 1_000_000, tenureYears: 1, startYear: 2028, startMonth: 1, initialRate: 8.5, autoCalcEmi: false, customEmi: 20_000, initialOdBalance: 0, baseOdDeposit: 0, trancheSize: 0, depositDay: 1, emiDay: 5 });
+  const result = simulate(state);
+  const jan = result.rows[0];
+  assert.ok(jan.interest > jan.interestPaid);
+  assert.ok(jan.closingAccruedInterest > 0);
+  assert.ok(Math.abs(jan.openingAccruedInterest + jan.interest - jan.interestPaid - jan.closingAccruedInterest) < 1e-6);
+  assert.ok(Math.abs(jan.emiPaid - jan.interestPaid - jan.prinAmortized) < 1e-6);
+  assert.ok(Math.abs(result.rows[1].openingAccruedInterest - jan.closingAccruedInterest) < 1e-6);
+});
