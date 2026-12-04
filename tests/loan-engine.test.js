@@ -192,7 +192,7 @@ test("initial OD accounting modes do not double-count opening funds", () => {
   Object.assign(base, {
     principal: 1_000_000, tenureYears: 1, startYear: 2026, startMonth: 1,
     initialRate: 12, autoCalcEmi: false, customEmi: 20_000,
-    initialOdBalance: 200_000, baseOdDeposit: 0, trancheSize: 0,
+    initialOdBalance: 200_000, baseOdDeposit: 0, trancheSize: 100_000,
     odOffsetMode: "offset_interest"
   });
   const offsetOnly = simulate({ ...base, initialOdAccountingMode: "offset_only" });
@@ -203,6 +203,9 @@ test("initial OD accounting modes do not double-count opening funds", () => {
   assert.equal(netDisbursement.rows[0].odBalance, 0);
   assert.ok(Math.abs(offsetOnly.rows[0].interest - netDisbursement.rows[0].interest) < 1e-6);
   assert.equal(netDisbursement.totalOdDeposited, 200_000);
+  assert.equal(offsetOnly.trancheCount, 2);
+  assert.equal(netDisbursement.trancheCount, 0);
+  assert.ok(Math.abs(offsetOnly.finalPrin - netDisbursement.finalPrin) < 1e-6);
 });
 
 test("legacy initial OD checkbox state migrates to net-disbursement semantics in engine", () => {
