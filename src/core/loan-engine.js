@@ -81,7 +81,8 @@ function applyEmi({ principal, accruedInterest, activeEmi, roiResetMode }) {
   let effectiveEmi = activeEmi;
   if (effectiveEmi <= accruedInterest) {
     effectiveEmi = accruedInterest + Math.max(1, principal * 0.001);
-    if (roiResetMode === "keep_emi_adjust_tenure") activeEmi = effectiveEmi;
+    // A payment must cover accrued interest plus at least a small principal amount
+    // in both ROI reset modes. Persist the step-up until a later reset recalculates EMI.
   }
   const interestPaid = Math.min(accruedInterest, effectiveEmi);
   const principalAvailable = Math.max(0, effectiveEmi - interestPaid);
@@ -139,7 +140,10 @@ export function simulate(state) {
   let prin = initPrin;
   let basePrin = initPrin;
   let activeRate = initRate;
-  let curOd = initialOd;
+  const netDisbursementMode = state.initialOdAccountingMode === "net_disbursement" || (!state.initialOdAccountingMode && state.deductInitialOdFromPrincipal);
+  // In net-disbursement mode the opening OD funds have already reduced the loan
+  // disbursement, so they cannot also remain available as an interest offset or sweep pool.
+  let curOd = netDisbursementMode ? 0 : initialOd;
   let accruedInterest = 0;
   let baseAccruedInterest = 0;
   let trancheCount = 0;
