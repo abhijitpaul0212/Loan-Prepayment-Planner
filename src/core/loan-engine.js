@@ -219,19 +219,6 @@ export function simulate(state) {
         monthPrincipalAmortized += payment.principalPaid;
       }
 
-      // Baseline comparison: same calendar and EMI day, but no OD offset, deposits,
-      // rate resets, or tranche sweeps.
-      if (basePrin > 0) {
-        const baseDailyInterest = basePrin * (initRate / 100) / dailyDenominator;
-        baseAccruedInterest += baseDailyInterest;
-        baseTotalInterest += baseDailyInterest;
-        if (day === actualEmiDay) {
-          const baseInterestPaid = Math.min(baseAccruedInterest, computedBaseEmi);
-          const basePrincipalPaid = Math.min(basePrin, Math.max(0, computedBaseEmi - baseInterestPaid));
-          baseAccruedInterest = Math.max(0, baseAccruedInterest - baseInterestPaid);
-          basePrin = Math.max(0, basePrin - basePrincipalPaid);
-        }
-      }
     }
 
     let actionText = resetApplied || "—";
@@ -310,6 +297,27 @@ export function simulate(state) {
     });
 
     if (prin <= 0) break;
+  }
+
+  // Run the baseline independently to its own payoff, not the OD scenario's payoff.
+  for (let m = 1; m <= totalTenureMonths && basePrin > 0; m++) {
+    const monthDate = new Date(Date.UTC(startYear, startMonthIndex + m - 1, 1));
+    const year = monthDate.getUTCFullYear();
+    const monthLength = daysInMonth(year, monthDate.getUTCMonth());
+    const actualEmiDay = configuredDay(emiDay, 5, monthLength);
+    const dailyDenominator = daysInYear(year);
+
+    for (let day = 1; day <= monthLength && basePrin > 0; day++) {
+      const dailyInterest = basePrin * (initRate / 100) / dailyDenominator;
+      baseAccruedInterest += dailyInterest;
+      baseTotalInterest += dailyInterest;
+      if (day === actualEmiDay) {
+        const interestPaid = Math.min(baseAccruedInterest, computedBaseEmi);
+        const principalPaid = Math.min(basePrin, Math.max(0, computedBaseEmi - interestPaid));
+        baseAccruedInterest = Math.max(0, baseAccruedInterest - interestPaid);
+        basePrin = Math.max(0, basePrin - principalPaid);
+      }
+    }
   }
 
   const payoffMonthRow = rows.find(row => row.closingPrin <= 0);
