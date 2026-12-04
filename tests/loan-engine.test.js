@@ -265,3 +265,152 @@ test("baseline remains unchanged by ROI resets and savings use accrued-interest 
   assert.equal(reset.baseTotalInterest, baseline.baseTotalInterest);
   assert.ok(Math.abs(reset.interestSaved - Math.max(0, reset.baseTotalInterest - reset.totalInterest)) < 1e-6);
 });
+
+
+test("zero-interest loans amortize principal evenly without interest", () => {
+  const state = createFreshDefaultState();
+  Object.assign(state, {
+    principal: 1_200_000, tenureYears: 1, startYear: 2026, startMonth: 1,
+    initialRate: 0, autoCalcEmi: true, initialOdBalance: 0,
+    baseOdDeposit: 0, trancheSize: 0
+  });
+  const result = simulate(state);
+  assert.equal(result.totalInterest, 0);
+  assert.equal(result.initialEmi, 100_000);
+  assert.equal(result.finalPrin, 0);
+});
+
+test("manual monthly deposit override, including zero, takes precedence over the pattern", () => {
+  const base = createFreshDefaultState();
+  Object.assign(base, {
+    principal: 2_000_000, tenureYears: 2, startYear: 2026, startMonth: 1,
+    initialRate: 8, autoCalcEmi: true, baseOdDeposit: 50_000,
+    odVariance: 0, adhocDrag: 0, trancheSize: 0,
+    overrides: { 1: 123_456, 2: 0 }
+  });
+  const result = simulate(base);
+  assert.equal(result.rows[0].deposit, 123_456);
+  assert.equal(result.rows[1].deposit, 0);
+  assert.equal(result.rows[2].deposit, 50_000);
+});
+
+test("separate savings pool does not offset daily interest before a sweep", () => {
+  const base = createFreshDefaultState();
+  Object.assign(base, {
+    principal: 2_000_000, tenureYears: 2, startYear: 2026, startMonth: 1,
+    initialRate: 12, autoCalcEmi: true, initialOdBalance: 0,
+    baseOdDeposit: 200_000, odVariance: 0, adhocDrag: 0,
+    trancheSize: 0
+  });
+  const noOffset = simulate({ ...base, odOffsetMode: "separate_pool" });
+  const offset = simulate({ ...base, odOffsetMode: "offset_interest" });
+  const noDeposit = simulate({ ...base, baseOdDeposit: 0, odOffsetMode: "separate_pool" });
+  assert.ok(Math.abs(noOffset.rows[0].interest - noDeposit.rows[0].interest) < 1e-6);
+  assert.ok(offset.rows[0].interest < noOffset.rows[0].interest);
+});
+
+test("ROI reset rate increases and decreases are applied in the configured month", () => {
+  const base = createFreshDefaultState();
+  Object.assign(base, {
+    principal: 2_000_000, tenureYears: 5, startYear: 2026, startMonth: 1,
+    initialRate: 8, autoCalcEmi: true, initialOdBalance: 0,
+    baseOdDeposit: 0, trancheSize: 0, odOffsetMode: "separate_pool"
+  });
+  const hike = simulate({
+    ...base,
+    roiResets: [{ id: 1, monthIndex: 3, newRate: 10, note: "hike" }]
+  });
+  const cut = simulate({
+    ...base,
+    roiResets: [{ id: 1, monthIndex: 3, newRate: 6, note: "cut" }]
+  });
+  assert.equal(hike.rows[1].rate, 8);
+  assert.equal(hike.rows[2].rate, 10);
+  assert.equal(cut.rows[2].rate, 6);
+  assert.ok(hike.totalInterest > cut.totalInterest);
+});
+
+test("ROI reset EMI policies remain distinct after a rate increase", () => {
+  const base = createFreshDefaultState();
+  Object.assign(base, {
+    principal: 2_000_000, tenureYears: 5, startYear: 2026, startMonth: 1,
+    initialRate: 8, autoCalcEmi: true, initialOdBalance: 0,
+    baseOdDeposit: 0, trancheSize: 0,
+    roiResets: [{ id: 1, monthIndex: 3, newRate: 12 }]
+  });
+  const keep = simulate({ ...base, roiResetMode: "keep_emi_adjust_tenure" });
+  const recalc = simulate({ ...base, roiResetMode: "recalc_emi" });
+  assert.ok(keep.finalEmi < recalc.finalEmi);
+  assert.equal(keep.rows[2].rate, 12);
+  assert.equal(recalc.rows[2].rate, 12);
+});
+
+test("post-tranche restructuring either reduces EMI or preserves it", () => {
+  const base = createFreshDefaultState();
+  Object.assign(base, {
+    principal: 2_000_000, tenureYears: 10, startYear: 2026, startMonth: 1,
+    initialRate: 8, autoCalcEmi: true, initialOdBalance: 500_000,
+    baseOdDeposit: 0, trancheSize: 200_000, minOdBuffer: 100_000,
+    maxTranches: 1, odOffsetMode: "separate_pool"
+  });
+  const reduce = simulate({ ...base, restructureMode: "reduce_emi" });
+  const compress = simulate({ ...base, restructureMode: "reduce_tenure" });
+  assert.equal(reduce.rows[0].closingPrin, compress.rows[0].closingPrin);
+  assert.ok(reduce.finalEmi < compress.finalEmi);
+  assert.equal(compress.finalEmi, compress.initialEmi);
+});
+
+test("automatic full payoff closes the loan while retaining the configured OD buffer", () => {
+  const state = createFreshDefaultState();
+  Object.assign(state, {
+    principal: 1_000_000, tenureYears: 10, startYear: 2026, startMonth: 1,
+    initialRate: 8, autoCalcEmi: true, initialOdBalance: 1_000_000,
+    minOdBuffer: 100_000, trancheSize: 0, autoFullPayoff: true,
+    odOffsetMode: "separate_pool"
+  });
+  const result = simulate(state);
+  assert.equal(result.finalPrin, 0);
+  assert.ok(result.finalOdBalance >= 100_000);
+  assert.ok(result.finalOdBalance < 110_000);
+  assert.equal(result.rows.at(-1).closingPrin, 0);
+});
+
+test("month-by-month principal and accrued-interest ledgers reconcile through tranche sweeps", () => {
+  const state = createFreshDefaultState();
+  Object.assign(state, {
+    principal: 3_000_000, tenureYears: 5, startYear: 2028, startMonth: 1,
+    initialRate: 9, autoCalcEmi: false, customEmi: 75_000,
+    initialOdBalance: 0, baseOdDeposit: 100_000, odVariance: 0,
+    adhocDrag: 0, trancheSize: 250_000, minOdBuffer: 50_000,
+    maxTranches: 3, restructureMode: "reduce_emi"
+  });
+  const result = simulate(state);
+  for (const row of result.rows) {
+    const swept = result.trancheEvents
+      .filter(event => event.month === row.monthIndex)
+      .reduce((sum, event) => sum + event.sweptAmt, 0);
+    assert.ok(Math.abs(row.openingPrin - row.prinAmortized - swept - row.closingPrin) < 1e-6);
+    assert.ok(Math.abs(
+      row.openingAccruedInterest + row.interest -
+      row.interestPaid - row.closingAccruedInterest
+    ) < 1e-6);
+    assert.ok(Math.abs(row.emiPaid - row.interestPaid - row.prinAmortized) < 1e-6);
+  }
+});
+
+test("opening OD offset mode and separate-pool mode produce different interest without double-counting principal", () => {
+  const base = createFreshDefaultState();
+  Object.assign(base, {
+    principal: 1_500_000, tenureYears: 3, startYear: 2026, startMonth: 1,
+    initialRate: 9, autoCalcEmi: true, initialOdBalance: 300_000,
+    baseOdDeposit: 0, trancheSize: 0,
+    initialOdAccountingMode: "offset_only"
+  });
+  const offset = simulate({ ...base, odOffsetMode: "offset_interest" });
+  const pool = simulate({ ...base, odOffsetMode: "separate_pool" });
+  assert.equal(offset.initPrin, 1_500_000);
+  assert.equal(pool.initPrin, 1_500_000);
+  assert.ok(offset.rows[0].interest < pool.rows[0].interest);
+  assert.equal(offset.rows[0].odBalance, 300_000);
+  assert.equal(pool.rows[0].odBalance, 300_000);
+});
