@@ -28,14 +28,14 @@ jobs:
         run: npm install
       - name: Run regression tests
         run: npm test
+      - name: Build production bundle for browser tests
+        run: npm run build
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
       - name: Run production browser tests
         run: npm run test:e2e
         env:
           CI: true
-      - name: Build production bundle
-        run: npm run build
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
       - name: Upload Pages artifact
