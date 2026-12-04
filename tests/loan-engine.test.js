@@ -483,3 +483,35 @@ test("scenario 4: day-10 OD deposits occur after the day-5 EMI and OD eventually
   assert.equal(result.finalOdBalance, 6_075_000);
   assert.ok(Math.abs(result.totalInterest - 8_128_000) < 10_000);
 });
+
+
+test("recurring OD deposit is skipped when the EMI clears the loan before deposit day", () => {
+  const state = createFreshDefaultState();
+  Object.assign(state, {
+    principal: 100_000,
+    tenureYears: 1,
+    startYear: 2028,
+    startMonth: 1,
+    initialRate: 0,
+    autoCalcEmi: true,
+    initialOdBalance: 0,
+    baseOdDeposit: 25_000,
+    odVariance: 0,
+    adhocDrag: 0,
+    trancheSize: 0,
+    depositDay: 10,
+    emiDay: 5,
+    odOffsetMode: "offset_interest",
+    initialOdAccountingMode: "offset_only"
+  });
+
+  const result = simulate(state);
+  const payoffMonth = result.rows.at(-1);
+
+  assert.equal(result.payoffMonths, 12);
+  assert.equal(payoffMonth.closingPrin, 0);
+  assert.equal(payoffMonth.emiPaid, 100_000 / 12);
+  assert.equal(payoffMonth.deposit, 0);
+  assert.equal(result.finalOdBalance, 275_000);
+  assert.equal(result.totalOdDeposited, 275_000);
+});
