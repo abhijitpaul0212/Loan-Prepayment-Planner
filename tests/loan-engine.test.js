@@ -436,3 +436,50 @@ test("opening OD offset mode and separate-pool mode produce different interest w
   assert.equal(offset.rows[0].odBalance, 300_000);
   assert.equal(pool.rows[0].odBalance, 300_000);
 });
+
+
+test("scenario 4: day-10 OD deposits occur after the day-5 EMI and OD eventually fully offsets interest", () => {
+  const state = createFreshDefaultState();
+  Object.assign(state, {
+    principal: 13_500_000,
+    tenureYears: 27,
+    startYear: 2028,
+    startMonth: 1,
+    initialRate: 8.5,
+    autoCalcEmi: true,
+    initialOdBalance: 1_000_000,
+    baseOdDeposit: 25_000,
+    odVariance: 0,
+    adhocDrag: 0,
+    trancheSize: 0,
+    depositDay: 10,
+    emiDay: 5,
+    odOffsetMode: "offset_interest",
+    initialOdAccountingMode: "offset_only"
+  });
+
+  const result = simulate(state);
+  const firstMonth = result.rows[0];
+  const finalMonth = result.rows.at(-1);
+
+  // The initial OD balance offsets interest before the first EMI, but the
+  // recurring deposit is credited only on the 10th, after the 5th EMI.
+  assert.equal(firstMonth.deposit, 25_000);
+  assert.equal(firstMonth.odBalance, 1_025_000);
+  assert.ok(Math.abs(firstMonth.interest - 89_310) < 1);
+  assert.ok(Math.abs(firstMonth.interestPaid - 14_515) < 1);
+  assert.ok(Math.abs(firstMonth.closingAccruedInterest - 74_795) < 1);
+
+  // Once OD exceeds principal, offset interest reaches zero while EMI
+  // continues reducing principal. The loan then closes with a smaller
+  // final installment and no deposit in the payoff month.
+  assert.ok(result.rows.some(row =>
+    row.interest === 0 && row.closingPrin > 0 && row.odBalance >= row.closingPrin
+  ));
+  assert.equal(result.payoffMonths, 204);
+  assert.equal(result.finalPrin, 0);
+  assert.equal(finalMonth.emiPaid, 21_156);
+  assert.equal(finalMonth.deposit, 0);
+  assert.equal(result.finalOdBalance, 6_075_000);
+  assert.ok(Math.abs(result.totalInterest - 8_128_000) < 10_000);
+});
