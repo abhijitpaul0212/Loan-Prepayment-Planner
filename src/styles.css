@@ -399,7 +399,6 @@
   th:nth-child(10) { width: 12%; }
   th:nth-child(11) { width: 13%; }
   th:nth-child(12) { width: 9%; }
-  th:nth-child(13) { width: 8%; }
   th:first-child, td:first-child { text-align: left; }
   th:nth-child(10), td:nth-child(10),
   th:nth-child(11), td:nth-child(11) { text-align: left; }
