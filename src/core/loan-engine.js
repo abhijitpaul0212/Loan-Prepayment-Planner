@@ -215,6 +215,9 @@ export function simulate(state) {
         accruedInterest = payment.accruedInterest;
         monthInterestPaid += payment.interestPaid;
         prin = Math.max(0, prin - payment.principalPaid);
+        // Remove floating-point dust when an EMI has fully repaid the principal.
+        // This prevents later days in the same month from treating the loan as open.
+        if (prin < 1e-8) prin = 0;
         monthEmiPaid += payment.emiPaid;
         monthPrincipalAmortized += payment.principalPaid;
       }
