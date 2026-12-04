@@ -196,9 +196,11 @@ test("initial OD accounting modes do not double-count opening funds", () => {
     odOffsetMode: "offset_interest"
   });
   const offsetOnly = simulate({ ...base, initialOdAccountingMode: "offset_only" });
+  const offsetOnlyWithoutSweep = simulate({ ...base, trancheSize: 0, initialOdAccountingMode: "offset_only" });
   const netDisbursement = simulate({ ...base, initialOdAccountingMode: "net_disbursement" });
   assert.equal(offsetOnly.initPrin, 1_000_000);
-  assert.equal(offsetOnly.rows[0].odBalance, 200_000);
+  assert.equal(offsetOnlyWithoutSweep.rows[0].odBalance, 200_000);
+  assert.equal(offsetOnly.rows[0].odBalance, 0);
   assert.equal(netDisbursement.initPrin, 800_000);
   assert.equal(netDisbursement.rows[0].odBalance, 0);
   assert.ok(Math.abs(offsetOnly.rows[0].interest - netDisbursement.rows[0].interest) < 1e-6);
@@ -210,6 +212,7 @@ test("initial OD accounting modes do not double-count opening funds", () => {
 
 test("legacy initial OD checkbox state migrates to net-disbursement semantics in engine", () => {
   const state = createFreshDefaultState();
+  delete state.initialOdAccountingMode; // Simulate a snapshot created before the new field existed.
   Object.assign(state, {
     principal: 1_000_000, tenureYears: 1, startYear: 2026, startMonth: 1,
     initialRate: 10, initialOdBalance: 100_000,
