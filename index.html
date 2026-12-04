@@ -95,10 +95,12 @@
           <label><span>OD Balance Before Tenure Starts (₹)</span><span id="lblInitialOd"></span></label>
           <input type="number" id="initialOdBalance" step="25000" min="0" placeholder="0" autocomplete="off" />
           <div class="hint">Pre-existing OD balance at Month #1 before monthly deposits begin.</div>
-          <label class="inline-check">
-            <input type="checkbox" id="deductInitialOdFromPrincipal" autocomplete="off" />
-            Reduce starting loan principal by initial OD balance (model exact net disbursement needed)
-          </label>
+          <label for="initialOdAccountingMode" style="display:block; margin-top:8px;">Initial OD Accounting</label>
+          <select id="initialOdAccountingMode" autocomplete="off">
+            <option value="offset_only">OD Offset — full loan principal; initial OD offsets interest and can fund sweeps</option>
+            <option value="net_disbursement">Net Disbursement — initial OD reduces loan principal; not counted again as OD offset or sweep funds</option>
+          </select>
+          <div class="hint">Choose one treatment for the opening OD funds. Net Disbursement prevents the same opening funds from reducing principal and also reducing interest or funding a second sweep.</div>
         </div>
         <div class="field">
           <label><span>Baseline Monthly OD Deposit (₹)</span></label>
