@@ -89,6 +89,7 @@ function applyEmi({ principal, accruedInterest, activeEmi, roiResetMode }) {
   return {
     activeEmi,
     emiPaid: interestPaid + principalPaid,
+    interestPaid,
     principalPaid,
     accruedInterest: Math.max(0, accruedInterest - interestPaid)
   };
@@ -173,7 +174,9 @@ export function simulate(state) {
       resetApplied = `ROI → ${activeRate.toFixed(2)}%${ev.note ? ` (${ev.note})` : ""}`;
     }
 
+    const openingAccruedInterest = accruedInterest;
     let monthInterest = 0;
+    let monthInterestPaid = 0;
     let monthEmiPaid = 0;
     let monthPrincipalAmortized = 0;
     let monthDeposit = 0;
@@ -204,6 +207,7 @@ export function simulate(state) {
         });
         activeEmi = payment.activeEmi;
         accruedInterest = payment.accruedInterest;
+        monthInterestPaid += payment.interestPaid;
         prin = Math.max(0, prin - payment.principalPaid);
         monthEmiPaid += payment.emiPaid;
         monthPrincipalAmortized += payment.principalPaid;
@@ -282,7 +286,10 @@ export function simulate(state) {
       rate: activeRate,
       openingPrin,
       emiPaid: monthEmiPaid,
+      openingAccruedInterest,
       interest: monthInterest,
+      interestPaid: monthInterestPaid,
+      closingAccruedInterest: accruedInterest,
       prinAmortized: monthPrincipalAmortized,
       deposit: monthDeposit,
       odBalance: curOd,
