@@ -1,17 +1,16 @@
 name: CI
-# Runs regression tests and validates the Vite production bundle.
 
 on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, "hardening/**"]
+    branches: [main, "hardening/**", "qa/**"]
 
 permissions:
   contents: read
 
 jobs:
-  test-and-build:
+  unit-and-build:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
@@ -20,9 +19,39 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
+          cache: npm
       - name: Install dependencies
         run: npm install
-      - name: Run regression tests
+      - name: Run unit and application contract tests
         run: npm test
       - name: Build production bundle
         run: npm run build
+
+  browser-e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: Install dependencies
+        run: npm install
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run production browser tests
+        run: npm run test:e2e
+        env:
+          CI: true
+      - name: Upload browser diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-browser-diagnostics
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 14
