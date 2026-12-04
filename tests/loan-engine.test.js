@@ -201,7 +201,7 @@ test("initial OD accounting modes do not double-count opening funds", () => {
   assert.equal(offsetOnly.rows[0].odBalance, 200_000);
   assert.equal(netDisbursement.initPrin, 800_000);
   assert.equal(netDisbursement.rows[0].odBalance, 0);
-  assert.ok(offsetOnly.rows[0].interest < netDisbursement.rows[0].interest);
+  assert.ok(Math.abs(offsetOnly.rows[0].interest - netDisbursement.rows[0].interest) < 1e-6);
   assert.equal(netDisbursement.totalOdDeposited, 200_000);
 });
 
