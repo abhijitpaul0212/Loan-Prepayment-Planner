@@ -61,7 +61,8 @@ export function getEffectiveInitialPrincipal(state) {
   const rawPrin = Math.max(0, numOrZero(state.principal));
   const initOd = Math.max(0, numOrZero(state.initialOdBalance));
   if (rawPrin <= 0) return 0;
-  return state.deductInitialOdFromPrincipal ? Math.max(0, rawPrin - initOd) : rawPrin;
+  const netDisbursement = state.initialOdAccountingMode === "net_disbursement" || (!state.initialOdAccountingMode && state.deductInitialOdFromPrincipal);
+  return netDisbursement ? Math.max(0, rawPrin - initOd) : rawPrin;
 }
 
 function daysInMonth(year, monthIndex) {
@@ -83,6 +84,7 @@ function applyEmi({ principal, accruedInterest, activeEmi, roiResetMode }) {
     effectiveEmi = accruedInterest + Math.max(1, principal * 0.001);
     // A payment must cover accrued interest plus at least a small principal amount
     // in both ROI reset modes. Persist the step-up until a later reset recalculates EMI.
+    activeEmi = effectiveEmi;
   }
   const interestPaid = Math.min(accruedInterest, effectiveEmi);
   const principalAvailable = Math.max(0, effectiveEmi - interestPaid);
