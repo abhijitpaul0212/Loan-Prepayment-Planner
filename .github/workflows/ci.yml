@@ -37,6 +37,8 @@ jobs:
           node-version: 20
       - name: Install dependencies
         run: npm install
+      - name: Build production bundle for browser tests
+        run: npm run build
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
       - name: Run production browser tests
