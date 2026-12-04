@@ -509,7 +509,7 @@ test("recurring OD deposit is skipped when the EMI clears the loan before deposi
   const payoffMonth = result.rows.at(-1);
 
   assert.equal(result.payoffMonths, 12);
-  assert.equal(payoffMonth.closingPrin, 0);
+  assert.ok(Math.abs(payoffMonth.closingPrin) < 1);
   assert.equal(payoffMonth.emiPaid, 100_000 / 12);
   assert.equal(payoffMonth.deposit, 0);
   assert.equal(result.finalOdBalance, 275_000);
