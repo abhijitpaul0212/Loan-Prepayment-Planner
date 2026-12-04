@@ -372,9 +372,16 @@ function applyRestoredPayload(rawText, fileName = "file") {
     return;
   }
 
+  const restoredSnapshot = JSON.parse(JSON.stringify(sessionObj.stateSnapshot));
+  // Migrate legacy sessions: the former checkbox represented net principal while
+  // leaving the same OD funds in the offset pool. Preserve the user's intended
+  // net-disbursement selection, but apply the corrected non-duplicating treatment.
+  if (!restoredSnapshot.initialOdAccountingMode) {
+    restoredSnapshot.initialOdAccountingMode = restoredSnapshot.deductInitialOdFromPrincipal ? "net_disbursement" : "offset_only";
+  }
   state = {
     ...createFreshDefaultState(),
-    ...JSON.parse(JSON.stringify(sessionObj.stateSnapshot)),
+    ...restoredSnapshot,
     roiResets: Array.isArray(sessionObj.stateSnapshot.roiResets)
       ? JSON.parse(JSON.stringify(sessionObj.stateSnapshot.roiResets))
       : [],
@@ -829,7 +836,7 @@ function syncInputsFromState() {
   document.getElementById("customEmi").value = state.customEmi;
   document.getElementById("roiResetMode").value = state.roiResetMode;
   document.getElementById("initialOdBalance").value = state.initialOdBalance;
-  document.getElementById("deductInitialOdFromPrincipal").checked = Boolean(state.deductInitialOdFromPrincipal);
+  document.getElementById("initialOdAccountingMode").value = state.initialOdAccountingMode || (state.deductInitialOdFromPrincipal ? "net_disbursement" : "offset_only");
   document.getElementById("baseOdDeposit").value = state.baseOdDeposit;
   document.getElementById("odVariance").value = state.odVariance;
   document.getElementById("adhocDrag").value = state.adhocDrag;
@@ -863,8 +870,8 @@ function refreshAll(rerenderResets = false) {
   const netNote = document.getElementById("lblNetPrincipalNote");
   if (rawPrin <= 0) {
     netNote.textContent = "";
-  } else if (state.deductInitialOdFromPrincipal && rawInitOd > 0) {
-    netNote.textContent = `Net disbursed principal modeled: ${fmtINR(sim.initPrin)} (${fmtINR(rawPrin)} − ${fmtINR(rawInitOd)} initial OD)`;
+  } else if ((state.initialOdAccountingMode === "net_disbursement" || (!state.initialOdAccountingMode && state.deductInitialOdFromPrincipal)) && rawInitOd > 0) {
+    netNote.textContent = `Net disbursed principal modeled: ${fmtINR(sim.initPrin)} (${fmtINR(rawPrin)} − ${fmtINR(rawInitOd)} initial OD); opening OD is not counted again as an offset or sweep pool.`;
   } else {
     netNote.textContent = `Effective starting loan principal: ${fmtINR(sim.initPrin)}`;
   }
@@ -930,8 +937,10 @@ function bindEvents() {
     }
     refreshAll(false);
   });
-  document.getElementById("deductInitialOdFromPrincipal").addEventListener("change", e => {
-    state.deductInitialOdFromPrincipal = e.target.checked;
+  document.getElementById("initialOdAccountingMode").addEventListener("change", e => {
+    state.initialOdAccountingMode = e.target.value;
+    // Keep the legacy flag synchronized for older integrations/session readers.
+    state.deductInitialOdFromPrincipal = e.target.value === "net_disbursement";
     refreshAll(false);
   });
   document.getElementById("roiResetMode").addEventListener("change", e => {
