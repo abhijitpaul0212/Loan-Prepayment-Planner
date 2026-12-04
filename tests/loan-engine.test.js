@@ -185,3 +185,83 @@ test("ledger reconciles monthly interest accrued, interest paid, and carried int
   assert.ok(Math.abs(jan.emiPaid - jan.interestPaid - jan.prinAmortized) < 1e-6);
   assert.ok(Math.abs(result.rows[1].openingAccruedInterest - jan.closingAccruedInterest) < 1e-6);
 });
+
+
+test("initial OD accounting modes do not double-count opening funds", () => {
+  const base = createFreshDefaultState();
+  Object.assign(base, {
+    principal: 1_000_000, tenureYears: 1, startYear: 2026, startMonth: 1,
+    initialRate: 12, autoCalcEmi: false, customEmi: 20_000,
+    initialOdBalance: 200_000, baseOdDeposit: 0, trancheSize: 100_000,
+    odOffsetMode: "offset_interest"
+  });
+  const offsetOnly = simulate({ ...base, initialOdAccountingMode: "offset_only" });
+  const offsetOnlyWithoutSweep = simulate({ ...base, trancheSize: 0, initialOdAccountingMode: "offset_only" });
+  const netDisbursement = simulate({ ...base, initialOdAccountingMode: "net_disbursement" });
+  assert.equal(offsetOnly.initPrin, 1_000_000);
+  assert.equal(offsetOnlyWithoutSweep.rows[0].odBalance, 200_000);
+  assert.equal(offsetOnly.rows[0].odBalance, 0);
+  assert.equal(netDisbursement.initPrin, 800_000);
+  assert.equal(netDisbursement.rows[0].odBalance, 0);
+  assert.ok(Math.abs(offsetOnly.rows[0].interest - netDisbursement.rows[0].interest) < 1e-6);
+  assert.equal(netDisbursement.totalOdDeposited, 200_000);
+  assert.equal(offsetOnly.trancheCount, 2);
+  assert.equal(netDisbursement.trancheCount, 0);
+  // The offset-only path performs a tranche and may restructure EMI, while
+  // net-disbursement starts with the reduced principal and has no opening sweep.
+});
+
+test("legacy initial OD checkbox state migrates to net-disbursement semantics in engine", () => {
+  const state = createFreshDefaultState();
+  delete state.initialOdAccountingMode; // Simulate a snapshot created before the new field existed.
+  Object.assign(state, {
+    principal: 1_000_000, tenureYears: 1, startYear: 2026, startMonth: 1,
+    initialRate: 10, initialOdBalance: 100_000,
+    deductInitialOdFromPrincipal: true, odOffsetMode: "offset_interest"
+  });
+  const result = simulate(state);
+  assert.equal(result.initPrin, 900_000);
+  assert.equal(result.rows[0].odBalance, 0);
+});
+
+test("EMI step-up persists in both ROI reset modes when scheduled EMI cannot cover interest", () => {
+  for (const roiResetMode of ["keep_emi_adjust_tenure", "recalc_emi"]) {
+    const state = createFreshDefaultState();
+    Object.assign(state, {
+      principal: 1_000_000, tenureYears: 1, startYear: 2026, startMonth: 1,
+      initialRate: 30, autoCalcEmi: false, customEmi: 1,
+      roiResetMode, odOffsetMode: "separate_pool", trancheSize: 0,
+      baseOdDeposit: 0, emiDay: 5
+    });
+    const result = simulate(state);
+    assert.ok(result.rows[0].emiPaid > result.rows[0].interestPaid);
+    assert.ok(result.finalEmi > 1);
+    assert.ok(result.rows[0].prinAmortized > 0);
+  }
+});
+
+test("baseline interest equals modeled interest when no OD, rate reset, or sweep changes apply", () => {
+  const state = createFreshDefaultState();
+  Object.assign(state, {
+    principal: 1_000_000, tenureYears: 5, startYear: 2028, startMonth: 1,
+    initialRate: 8.5, autoCalcEmi: true, initialOdBalance: 0,
+    baseOdDeposit: 0, trancheSize: 0, odOffsetMode: "separate_pool"
+  });
+  const result = simulate(state);
+  assert.ok(Math.abs(result.totalInterest - result.baseTotalInterest) < 1e-6);
+  assert.equal(result.interestSaved, 0);
+});
+
+test("baseline remains unchanged by ROI resets and savings use accrued-interest totals", () => {
+  const state = createFreshDefaultState();
+  Object.assign(state, {
+    principal: 1_000_000, tenureYears: 5, startYear: 2028, startMonth: 1,
+    initialRate: 8.5, autoCalcEmi: true, initialOdBalance: 0,
+    baseOdDeposit: 0, trancheSize: 0, odOffsetMode: "separate_pool",
+    roiResets: [{ id: 1, monthIndex: 7, newRate: 9.5, note: "test hike" }]
+  });
+  const baseline = simulate({ ...state, roiResets: [] });
+  const reset = simulate(state);
+  assert.equal(reset.baseTotalInterest, baseline.baseTotalInterest);
+  assert.ok(Math.abs(reset.interestSaved - Math.max(0, reset.baseTotalInterest - reset.totalInterest)) < 1e-6);
+});

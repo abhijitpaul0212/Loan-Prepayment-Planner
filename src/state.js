@@ -14,6 +14,7 @@ export const DEFAULT_STATE = {
   roiResetMode: "keep_emi_adjust_tenure",
   roiResets: [],
   initialOdBalance: "",
+  initialOdAccountingMode: "offset_only",
   deductInitialOdFromPrincipal: false,
   baseOdDeposit: "",
   odVariance: "",
