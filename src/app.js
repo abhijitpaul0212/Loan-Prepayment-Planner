@@ -625,7 +625,7 @@ function renderKpis(sim) {
 function buildLoanGlimpseHtml(sim) {
   const rawPrin = Math.max(0, numOrZero(state.principal));
   const effPrin = sim.initPrin;
-  const prinText = (state.deductInitialOdFromPrincipal && numOrZero(state.initialOdBalance) > 0 && effPrin !== rawPrin)
+  const prinText = ((state.initialOdAccountingMode === "net_disbursement" || (!state.initialOdAccountingMode && state.deductInitialOdFromPrincipal)) && numOrZero(state.initialOdBalance) > 0 && effPrin !== rawPrin)
     ? `${fmtINR(effPrin)} net (Gross ${fmtINR(rawPrin)})`
     : fmtINR(effPrin);
 
