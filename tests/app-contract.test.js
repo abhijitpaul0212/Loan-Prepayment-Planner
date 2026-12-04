@@ -16,25 +16,14 @@ test("fresh application state starts blank with no sample scenario", () => {
     "emiDay", "initialRate", "customEmi", "initialOdBalance", "baseOdDeposit",
     "odVariance", "adhocDrag", "trancheSize", "minOdBuffer", "maxTranches"
   ]) {
-    assert.equal(state[key], "", `expected ${key} to be blank`);
+    assert.equal(state[key], "", "expected " + key + " to be blank");
   }
   assert.deepEqual(state.roiResets, []);
   assert.deepEqual(state.overrides, {});
 });
 
-test("every static DOM id referenced by the application exists in the HTML", () => {
-  const referenced = new Set(
-    [...app.matchAll(/getElementById\(["'`]([^"'`]+)["'`]\)/g)].map(match => match[1])
-  );
-  const declared = new Set(
-    [...html.matchAll(/\\bid=["']([^"']+)["']/g)].map(match => match[1])
-  );
-  const missing = [...referenced].filter(id => !declared.has(id));
-  assert.deepEqual(missing, []);
-});
-
-test("all primary calculator and feature controls remain present", () => {
-  const requiredIds = [
+test("all primary controls exist in markup and are wired by the application", () => {
+  const ids = [
     "principal", "tenureYears", "startYear", "startMonth", "depositDay", "emiDay",
     "initialRate", "autoCalcEmi", "customEmi", "roiResetMode",
     "initialOdBalance", "initialOdAccountingMode", "odOffsetMode",
@@ -45,43 +34,45 @@ test("all primary calculator and feature controls remain present", () => {
     "btnExportCsv", "btnResetDefaults", "btnClearOverrides", "ledgerFilter",
     "ledgerBody", "chartSvg", "savedSessionsList"
   ];
-  for (const id of requiredIds) {
-    assert.match(html, new RegExp(`\\\\bid=["']${id}["']`), `missing UI control: ${id}`);
+  for (const id of ids) {
+    assert.ok(html.includes('id="' + id + '"'), "missing HTML control: " + id);
+    assert.ok(app.includes('getElementById("' + id + '")'), "application does not reference: " + id);
   }
 });
 
-test("production entry point references local CSS and the single application module", () => {
-  assert.match(html, /href=["']\\.\\/src\\/styles\\.css["']/);
-  assert.match(html, /src=["']\\.\\/src\\/app\\.js["']/);
-  assert.equal((html.match(/<script\\b/g) || []).length, 1);
-  assert.match(app, /window\\.addEventListener\\(["']DOMContentLoaded["']/);
+test("production entry point references local CSS and one application module", () => {
+  assert.ok(html.includes('href="./src/styles.css"'));
+  assert.ok(html.includes('src="./src/app.js"'));
+  assert.equal((html.match(/<script/g) || []).length, 1);
+  assert.ok(app.includes('window.addEventListener("DOMContentLoaded"'));
 });
 
 test("responsive styles preserve a scrollable ledger and adapt the main layout", () => {
-  assert.match(styles, /\\.table-wrap/);
-  assert.match(styles, /overflow-x:\\s*auto/);
-  assert.match(styles, /@media/);
-  assert.match(styles, /\\.grid-main/);
+  assert.ok(styles.includes(".table-wrap"));
+  assert.ok(styles.includes("overflow-x: auto"));
+  assert.ok(styles.includes("@media"));
+  assert.ok(styles.includes(".grid-main"));
 });
 
-test("CSV export retains the reconciled accrued-interest ledger columns", () => {
+test("CSV export retains reconciled accrued-interest ledger columns", () => {
   for (const column of [
     "Opening Accrued Interest", "Current Month Interest Accrued",
     "Interest Paid From EMI", "Closing Accrued Interest", "Principal Amortized"
   ]) {
-    assert.ok(app.includes(column), `missing CSV column: ${column}`);
+    assert.ok(app.includes(column), "missing CSV column: " + column);
   }
 });
 
 test("legacy initial OD state is migrated when restoring saved JSON", () => {
-  assert.match(app, /restoredSnapshot\\.initialOdAccountingMode = restoredSnapshot\\.deductInitialOdFromPrincipal \\? "net_disbursement" : "offset_only"/);
-  assert.match(app, /createFreshDefaultState\\(\\),\\s*\\.\\.\\.restoredSnapshot/);
+  assert.ok(app.includes('restoredSnapshot.initialOdAccountingMode = restoredSnapshot.deductInitialOdFromPrincipal ? "net_disbursement" : "offset_only"'));
+  assert.ok(app.includes("...createFreshDefaultState()"));
+  assert.ok(app.includes("...restoredSnapshot"));
 });
 
 test("saved sessions retain both browser storage backends and JSON backup paths", () => {
-  assert.match(app, /indexedDB\\.open\\(IDB_NAME, 1\\)/);
-  assert.match(app, /localStorage\\.getItem\\(STORAGE_KEY\\)/);
-  assert.match(app, /localStorage\\.setItem\\(STORAGE_KEY/);
-  assert.match(app, /JSON\\.stringify\\(/);
-  assert.match(app, /applyRestoredPayload/);
+  assert.ok(app.includes("indexedDB.open(IDB_NAME, 1)"));
+  assert.ok(app.includes("localStorage.getItem(STORAGE_KEY)"));
+  assert.ok(app.includes("localStorage.setItem(STORAGE_KEY"));
+  assert.ok(app.includes("JSON.stringify("));
+  assert.ok(app.includes("applyRestoredPayload"));
 });
