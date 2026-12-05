@@ -465,7 +465,7 @@ function renderSavedSessions() {
         <div class="saved-item-meta">
           Payoff: <b>${out.payoffMonthYear || "—"}</b> (${out.payoffSummary || ""}) •
           <b>${out.interestSavedText || ""}</b><br/>
-          Final EMI: <b>${out.finalEmiText || "—"}</b> • OD Bal: <b>${out.finalOdText || "—"}</b> • Sweeps: <b>${out.trancheCount ?? 0}</b>
+          Final EMI: <b>${out.finalEmiText || "—"}</b> • ${s.stateSnapshot?.facilityType === "NON_OD" ? "Savings Bal" : "OD Bal"}: <b>${out.finalOdText || "—"}</b> • ${s.stateSnapshot?.facilityType === "NON_OD" ? "Prepayments" : "Sweeps"}: <b>${out.trancheCount ?? 0}</b>
         </div>
         <div class="saved-item-actions">
           <button type="button" class="primary btn-restore-sess">Restore</button>
@@ -774,6 +774,11 @@ function syncInputsFromState() {
   document.getElementById("nonOdControlsCard").hidden = !isNonOd();
   document.body.classList.toggle("facility-non-od", isNonOd());
   document.getElementById("ledgerFilter").value = "all";
+  const headings = document.querySelectorAll("#ledgerTableWrap thead th");
+  if (headings.length >= 11) {
+    headings[9].textContent = isNonOd() ? "Savings Added / Bal." : "OD Deposit / Bal.";
+    headings[10].textContent = isNonOd() ? "Prepayment / Restructure" : "Tranche / Restructure";
+  }
   const labelInput = document.getElementById("sessionLabelInput");
   if (labelInput) labelInput.value = "";
 }
@@ -980,7 +985,8 @@ function bindEvents() {
   });
 
   document.getElementById("btnClearOverrides").addEventListener("click", () => {
-    state.overrides = {};
+    if (isNonOd()) state.savingsOverrides = {};
+    else state.overrides = {};
     refreshAll(false);
   });
 
