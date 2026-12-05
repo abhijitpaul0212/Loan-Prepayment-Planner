@@ -16,6 +16,9 @@ import {
 
 let state = createFreshDefaultState();
 let nextResetId = 1;
+let lastSimulation = null;
+let lastCalculatedState = null;
+let inputsDirty = true;
 
 function formatTimestamp(dateObj = new Date()) {
   return dateObj.toLocaleString("en-IN", {
@@ -740,7 +743,10 @@ function resetEverythingToDefaults(statusNote = "") {
 }
 
 function refreshAll(rerenderResets = false) {
-  const sim = simulate(state);
+  // Input edits only update the draft state. The loan engine runs exclusively
+  // from the explicit Calculate action.
+  inputsDirty = true;
+  const sim = lastSimulation || { initPrin: 0, computedBaseEmi: 0 };
   const rawPrin = numOrZero(state.principal);
   const rawInitOd = numOrZero(state.initialOdBalance);
 
@@ -772,9 +778,41 @@ function refreshAll(rerenderResets = false) {
   }
 
   if (rerenderResets) renderResetEvents();
+  const status = document.getElementById("calculationStatus");
+  if (status) status.textContent = "Inputs changed — click Calculate to refresh results.";
+  const calculateButton = document.getElementById("btnCalculate");
+  if (calculateButton) calculateButton.disabled = false;
+  if (!lastSimulation) {
+    renderKpis({ rows: [], finalEmi: 0, initialEmi: 0, finalOdBalance: 0, finalPrin: 0, totalInterest: 0, baseTotalInterest: 0, interestSaved: 0, payoffMonths: 0, monthsSaved: 0 });
+    renderChart({ rows: [] });
+    renderLedger({ rows: [] });
+  }
+}
+
+function calculateAndRender() {
+  // Validate the minimum required inputs before entering the simulation.
+  const errors = [];
+  if (numOrZero(state.principal) <= 0) errors.push("Enter a positive loan principal.");
+  if (numOrZero(state.tenureYears) <= 0) errors.push("Enter a positive loan tenure.");
+  if (numOrZero(state.initialRate) < 0) errors.push("Enter a valid annual interest rate.");
+  if (!state.autoCalcEmi && numOrZero(state.customEmi) <= 0) errors.push("Enter a positive base EMI or enable Auto-calculate EMI.");
+  if (errors.length) {
+    const status = document.getElementById("calculationStatus");
+    if (status) status.textContent = errors.join(" ");
+    return false;
+  }
+  const sim = simulate(state);
+  lastSimulation = sim;
+  lastCalculatedState = JSON.parse(JSON.stringify(state));
+  inputsDirty = false;
   renderKpis(sim);
   renderChart(sim);
   renderLedger(sim);
+  const status = document.getElementById("calculationStatus");
+  if (status) status.textContent = "Results are up to date.";
+  const calculateButton = document.getElementById("btnCalculate");
+  if (calculateButton) calculateButton.disabled = true;
+  return true;
 }
 
 function bindEvents() {
@@ -844,7 +882,7 @@ function bindEvents() {
   });
 
   document.getElementById("btnSaveSessionHeader").addEventListener("click", () => {
-    saveCurrentSession(simulate(state));
+    saveCurrentSession(lastSimulation);
   });
   document.getElementById("btnSaveSessionCard").addEventListener("click", () => {
     saveCurrentSession(simulate(state));
@@ -853,7 +891,7 @@ function bindEvents() {
     clearAllSessions();
   });
   document.getElementById("btnSaveSessionFile").addEventListener("click", () => {
-    saveSessionToFilesystem(simulate(state));
+    saveSessionToFilesystem(lastSimulation);
   });
   document.getElementById("btnRestoreSessionFile").addEventListener("click", () => {
     restoreSessionFromFilesystem();
