@@ -977,7 +977,7 @@ test("OD tranche calculations do not receive NON_OD timing adjustments", () => {
   assert.equal("emiAdjustment" in result.rows[0], false);
 });
 
-test("NON_OD agreed 27-year savings scenario pays off within the contractual horizon", () => {
+test("NON_OD agreed 27-year savings scenario pays off by the first extended month", () => {
   const state = createFreshDefaultState();
   Object.assign(state, {
     facilityType: "NON_OD",
@@ -1006,6 +1006,7 @@ test("NON_OD agreed 27-year savings scenario pays off within the contractual hor
   assert.equal(result.trancheCount, 4);
   assert.ok(result.finalPrin <= 1e-6, `remaining principal: ${result.finalPrin}; payoff: ${result.payoffMonthYear}; tranches: ${JSON.stringify(result.trancheEvents.map(event => ({ month: event.month, sweptAmt: event.sweptAmt, newPrin: event.newPrin, newEmi: event.newEmi, nextEmiAdjustment: event.nextEmiAdjustment })))}`);
   assert.ok(result.payoffMonths > 0);
+  assert.ok(result.payoffMonths <= 325, `expected payoff by month 325, got ${result.payoffMonths}`);
   assert.equal(result.finalEmi, 0);
   assert.ok(result.finalOdBalance >= 200_000);
 });
