@@ -670,3 +670,86 @@ test("amount formatter switches from lakh to crore at one crore", () => {
   assert.equal(fmtLakhs(12_000_000), "₹1.20 Cr");
   assert.equal(fmtLakhs(1_200_000), "₹12.00L");
 });
+
+
+test("Non-OD savings trigger a single month-end prepayment when target and interval coincide", () => {
+  const state = createFreshDefaultState();
+  Object.assign(state, {
+    facilityType: "NON_OD",
+    principal: 120_000,
+    tenureYears: 1,
+    startYear: 2028,
+    startMonth: 1,
+    initialRate: 0,
+    autoCalcEmi: true,
+    initialSavings: 0,
+    monthlySavings: 25_000,
+    savingsStartMonth: 1,
+    savingsVariance: 0,
+    prepaymentTarget: 50_000,
+    prepaymentIntervalMonths: 2,
+    savingsReserve: 10_000,
+    maxPrepayments: 1,
+    restructureMode: "reduce_emi",
+    roiResetMode: "keep_emi_adjust_tenure"
+  });
+  const result = simulate(state);
+  assert.equal(result.trancheEvents.length, 1);
+  assert.equal(result.trancheEvents[0].month, 2);
+  assert.equal(result.trancheEvents[0].sweptAmt, 40_000);
+  assert.equal(result.trancheEvents[0].newPrin, 60_000);
+  assert.equal(result.trancheEvents[0].odAfter, 10_000);
+  assert.equal(result.rows[1].deposit, 25_000);
+  assert.equal(result.rows[1].odBalance, 10_000);
+  assert.equal(result.rows[1].closingPrin, 60_000);
+});
+
+test("Non-OD savings do not offset interest before month-end principal prepayment", () => {
+  const state = createFreshDefaultState();
+  Object.assign(state, {
+    facilityType: "NON_OD",
+    principal: 1_000_000,
+    tenureYears: 10,
+    startYear: 2028,
+    startMonth: 1,
+    initialRate: 8.5,
+    autoCalcEmi: true,
+    initialSavings: 500_000,
+    monthlySavings: 0,
+    savingsStartMonth: 1,
+    prepaymentTarget: 500_000,
+    prepaymentIntervalMonths: 0,
+    savingsReserve: 0,
+    restructureMode: "reduce_emi"
+  });
+  const result = simulate(state);
+  assert.ok(result.rows[0].interest > 6_000);
+  assert.equal(result.rows[0].deposit, 0);
+  assert.equal(result.rows[0].closingPrin, 500_000);
+  assert.equal(result.rows[0].odBalance, 0);
+  assert.ok(result.totalInterest < result.baseTotalInterest);
+});
+
+test("Non-OD periodic trigger sweeps available savings and preserves reserve after payoff", () => {
+  const state = createFreshDefaultState();
+  Object.assign(state, {
+    facilityType: "NON_OD",
+    principal: 100_000,
+    tenureYears: 1,
+    startYear: 2028,
+    startMonth: 1,
+    initialRate: 0,
+    autoCalcEmi: true,
+    initialSavings: 80_000,
+    monthlySavings: 25_000,
+    savingsStartMonth: 1,
+    prepaymentTarget: 0,
+    prepaymentIntervalMonths: 1,
+    savingsReserve: 10_000,
+    restructureMode: "reduce_emi"
+  });
+  const result = simulate(state);
+  assert.equal(result.finalPrin, 0);
+  assert.ok(result.finalOdBalance >= 10_000);
+  assert.equal(result.finalOdBalance, 10_000);
+});
