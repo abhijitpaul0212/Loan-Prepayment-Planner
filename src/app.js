@@ -886,7 +886,7 @@ function bindEvents() {
     saveCurrentSession(lastSimulation);
   });
   document.getElementById("btnSaveSessionCard").addEventListener("click", () => {
-    saveCurrentSession(simulate(state));
+    saveCurrentSession(lastSimulation);
   });
   document.getElementById("btnClearAllSessions").addEventListener("click", () => {
     clearAllSessions();
