@@ -171,6 +171,10 @@ function buildSessionEntry(sim, customTitle = "") {
 
 async function saveCurrentSession(sim) {
   if (!sim || inputsDirty) { setSessionStatus("Please click Calculate before saving this session.", true); return; }
+  const clearOverridesButton = document.getElementById("btnClearOverrides");
+  if (clearOverridesButton) clearOverridesButton.textContent = isNonOd() ? "Clear Savings Overrides" : "Clear Month Overrides";
+  const filterOptions = document.querySelectorAll("#ledgerFilter option");
+  if (filterOptions.length > 1) filterOptions[1].textContent = isNonOd() ? "Prepayment & Restructure Months Only" : "Tranche & Restructure Months Only";
   const labelInput = document.getElementById("sessionLabelInput");
   const customTitle = labelInput ? labelInput.value.trim() : "";
   const entry = buildSessionEntry(sim, customTitle);
@@ -770,6 +774,7 @@ function syncInputsFromState() {
   document.getElementById("maxTranches").value = state.maxTranches;
   document.getElementById("restructureMode").value = state.restructureMode;
   document.getElementById("autoFullPayoff").checked = Boolean(state.autoFullPayoff);
+  document.getElementById("depositDayField").hidden = isNonOd();
   document.getElementById("odControlsCard").hidden = isNonOd();
   document.getElementById("nonOdControlsCard").hidden = !isNonOd();
   document.body.classList.toggle("facility-non-od", isNonOd());
