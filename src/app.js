@@ -171,10 +171,6 @@ function buildSessionEntry(sim, customTitle = "") {
 
 async function saveCurrentSession(sim) {
   if (!sim || inputsDirty) { setSessionStatus("Please click Calculate before saving this session.", true); return; }
-  const clearOverridesButton = document.getElementById("btnClearOverrides");
-  if (clearOverridesButton) clearOverridesButton.textContent = isNonOd() ? "Clear Savings Overrides" : "Clear Month Overrides";
-  const filterOptions = document.querySelectorAll("#ledgerFilter option");
-  if (filterOptions.length > 1) filterOptions[1].textContent = isNonOd() ? "Prepayment & Restructure Months Only" : "Tranche & Restructure Months Only";
   const labelInput = document.getElementById("sessionLabelInput");
   const customTitle = labelInput ? labelInput.value.trim() : "";
   const entry = buildSessionEntry(sim, customTitle);
@@ -784,6 +780,10 @@ function syncInputsFromState() {
     headings[9].textContent = isNonOd() ? "Savings Added / Bal." : "OD Deposit / Bal.";
     headings[10].textContent = isNonOd() ? "Prepayment / Restructure" : "Tranche / Restructure";
   }
+  const clearOverridesButton = document.getElementById("btnClearOverrides");
+  if (clearOverridesButton) clearOverridesButton.textContent = isNonOd() ? "Clear Savings Overrides" : "Clear Month Overrides";
+  const filterOptions = document.querySelectorAll("#ledgerFilter option");
+  if (filterOptions.length > 1) filterOptions[1].textContent = isNonOd() ? "Prepayment & Restructure Months Only" : "Tranche & Restructure Months Only";
   const labelInput = document.getElementById("sessionLabelInput");
   if (labelInput) labelInput.value = "";
 }
