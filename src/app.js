@@ -194,6 +194,19 @@ function sanitizeFileSlug(name) {
     .slice(0, 48) || "loan_session";
 }
 
+function buildSessionFileName(dateObj = new Date()) {
+  const pad2 = n => String(n).padStart(2, "0");
+  const yyyy = dateObj.getFullYear();
+  const mm = pad2(dateObj.getMonth() + 1);
+  const dd = pad2(dateObj.getDate());
+  const hours24 = dateObj.getHours();
+  const ampm = hours24 >= 12 ? "pm" : "am";
+  const hours12 = pad2(hours24 % 12 === 0 ? 12 : hours24 % 12);
+  const min = pad2(dateObj.getMinutes());
+  const sec = pad2(dateObj.getSeconds());
+  return `loan_planner_saved_${yyyy}-${mm}-${dd}_${hours12}-${min}-${sec}_${ampm}.json`;
+}
+
 function saveSessionToFilesystem(sim) {
   if (!sim || inputsDirty) { setSessionStatus("Please click Calculate before saving this backup.", true); return; }
   const labelInput = document.getElementById("sessionLabelInput");
