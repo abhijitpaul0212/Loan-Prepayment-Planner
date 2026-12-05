@@ -156,7 +156,11 @@ function buildSessionEntry(sim, customTitle = "") {
     stateSnapshot: JSON.parse(JSON.stringify(state)),
     outputSnapshot: {
       payoffMonthYear: sim.payoffMonthYear,
-      payoffSummary: sim.rows.length ? `${formatYM(sim.payoffMonths)} • Saved ${formatYM(sim.monthsSaved)}` : "No loan details entered",
+      payoffSummary: sim.rows.length
+        ? (String(sim.payoffMonthYear || "").endsWith("m+")
+          ? `${sim.rows.length}m simulated • Payoff not reached`
+          : `${formatYM(sim.payoffMonths)} • Saved ${formatYM(sim.monthsSaved)}`)
+        : "No loan details entered",
       interestSavedText: `${fmtCroresOrLakhs(sim.interestSaved)} saved`,
       interestPaidText: `Paid: ${fmtCroresOrLakhs(sim.totalInterest)} vs. ${fmtCroresOrLakhs(sim.baseTotalInterest)} base`,
       finalEmiText: fmtINR(sim.finalEmi),
@@ -493,11 +497,14 @@ function renderSavedSessions() {
 function renderKpis(sim) {
   const kpiRow = document.getElementById("kpiRow");
   const hasLoan = sim.rows.length > 0;
+  const payoffNotReached = String(sim.payoffMonthYear || "").endsWith("m+");
   const items = [
     {
       label: "Payoff Month / Years",
       val: hasLoan ? sim.payoffMonthYear : "—",
-      sub: hasLoan ? `${formatYM(sim.payoffMonths)} • Saved ${formatYM(sim.monthsSaved)}` : "Enter Principal, Tenure & ROI",
+      sub: hasLoan
+        ? (payoffNotReached ? `${sim.rows.length}m simulated • Payoff not reached` : `${formatYM(sim.payoffMonths)} • Saved ${formatYM(sim.monthsSaved)}`)
+        : "Enter Principal, Tenure & ROI",
       cls: hasLoan ? "info" : ""
     },
     {
