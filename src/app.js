@@ -169,6 +169,7 @@ function buildSessionEntry(sim, customTitle = "") {
 }
 
 async function saveCurrentSession(sim) {
+  if (!sim || inputsDirty) { setSessionStatus("Please click Calculate before saving this session.", true); return; }
   const labelInput = document.getElementById("sessionLabelInput");
   const customTitle = labelInput ? labelInput.value.trim() : "";
   const entry = buildSessionEntry(sim, customTitle);
@@ -194,6 +195,7 @@ function sanitizeFileSlug(name) {
 }
 
 async function saveSessionToFilesystem(sim) {
+  if (!sim || inputsDirty) { setSessionStatus("Please click Calculate before saving this backup.", true); return; }
   const labelInput = document.getElementById("sessionLabelInput");
   const customTitle = labelInput ? labelInput.value.trim() : "";
   const now = new Date();
@@ -233,6 +235,8 @@ async function saveSessionToFilesystem(sim) {
 }
 
 function applyRestoredPayload(rawText, fileName = "file") {
+  lastSimulation = null;
+  lastCalculatedState = null;
   let parsed;
   try {
     parsed = JSON.parse(rawText);
@@ -731,6 +735,8 @@ function syncInputsFromState() {
 
 function resetEverythingToDefaults(statusNote = "") {
   state = createFreshDefaultState();
+  lastSimulation = null;
+  lastCalculatedState = null;
   nextResetId = 1;
   syncInputsFromState();
   refreshAll(true);
