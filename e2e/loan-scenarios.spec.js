@@ -116,8 +116,8 @@ const scenarios = [
     facility: "NON_OD",
     values: {
       initialSavings: "1300000", monthlySavings: "100000", savingsStartMonth: "1",
-      savingsVariance: "0", prepaymentTarget: "2500000",
-      prepaymentIntervalMonths: "12", savingsReserve: "500000",
+      savingsVariance: "0", prepaymentTarget: "1300000",
+      prepaymentIntervalMonths: "1", savingsReserve: "500000",
       maxPrepayments: "1", restructureModeNonOd: "reduce_tenure", autoCalcEmi: true
     },
     resets: [],
@@ -263,7 +263,7 @@ async function runScenario(page, scenario, testInfo) {
     const eventCol = col("Prepayment / Restructure");
     const eventRows = rows.filter(row => /prepayment/i.test(row[eventCol]));
     expect(eventRows).toHaveLength(1);
-    expect(eventRows[0][0]).toBe("Dec 2028");
+    expect(eventRows[0][0]).toBe("Jan 2028 #1");
   }
 
   // Save review-ready artifacts for every scenario and browser project.
