@@ -1,6 +1,122 @@
 # Loan Prepayment Planner
 
-A maintainable, browser-based version of the supplied Loan Prepayment Planner. The original interface, styling, controls, ledger, chart, CSV export, saved-session management, JSON backup/restore, ROI resets, OD deposits and tranche-sweep behavior have been retained while the source is separated into maintainable files.
+A browser-based loan and overdraft (OD) prepayment simulator. Model a repayment schedule, compare it with a no-OD baseline, test rate changes and monthly cash-flow variations, plan OD-funded principal sweeps, and inspect or export the resulting month-by-month ledger.
+
+The application is a client-side planning tool. It does not connect to a bank, fetch live repo rates, initiate payments, or provide a loan approval or offer.
+
+## Feature overview
+
+### 1. Loan setup and EMI
+
+- Enter the starting loan principal, tenure in years, start year/month, and initial annual interest rate.
+- Choose the monthly deposit day and EMI payment day independently.
+  - The loan starts on day 1 of the selected start month.
+  - If a chosen day does not exist in a month, that event is moved to the month's last day.
+  - Blank deposit-day and EMI-day fields use day 1 and day 5 respectively.
+- Use an automatically calculated EMI based on principal, rate, and tenure, or switch off Auto-calculate EMI and enter a contractual monthly EMI.
+- The manual EMI is used for both the OD scenario and the independent no-OD comparison baseline.
+- Amounts are displayed in Indian rupees, using lakh notation below ₹1 crore and crore notation from ₹1 crore.
+
+### 2. Scheduled annual ROI changes
+
+- Add any number of rate-reset events within the loan tenure.
+- Set the month number, new annual ROI, and an optional note for each event.
+- Choose how EMI behaves when a rate reset takes effect:
+  - **Keep EMI Fixed Initially (Extend/Cut Tenure):** retain the active EMI, allowing the payoff timeline to change.
+  - **Recalculate EMI on Remaining Tenure:** calculate a new EMI using the remaining principal, new rate, and remaining tenure.
+- If accrued interest is greater than or equal to the scheduled EMI on an EMI date, the engine steps the EMI up enough to cover accrued interest and a small principal amount.
+- Rate resets are user-entered assumptions; the application does not retrieve live repo-rate announcements or bank rate changes.
+
+### 3. Opening OD balance and accounting
+
+- Enter an OD balance available before the loan tenure starts.
+- Select one of two mutually exclusive treatments:
+  - **OD Offset (offset_only):** retain the full starting loan principal; the opening OD balance can reduce interest and can be used for tranche sweeps or full payoff.
+  - **Net Disbursement (net_disbursement):** subtract the opening OD amount from the starting loan principal; do not count those same opening funds again as an interest offset or sweep pool.
+- The app shows the effective starting principal when Net Disbursement is selected.
+
+### 4. Monthly OD deposits and cash-flow assumptions
+
+- Set a baseline monthly OD deposit.
+- Add a monthly variance (±) to model changing monthly surplus.
+- Add a recurring monthly ad-hoc expense drag.
+- The engine calculates a deterministic month-by-month deposit from the baseline, a repeatable variance pattern, and the expense drag. The result cannot fall below zero.
+- A month-specific deposit override replaces the calculated deposit for that month. An override of zero skips that month's planned deposit.
+- Deposits are credited on the configured deposit day. If the loan has already been paid off before that day, no later deposit is made.
+
+### 5. OD interest treatment
+
+Choose how the OD balance affects interest:
+
+- **OD Balance Offsets Loan Interest (MaxGain Style):** daily interest is calculated on the positive difference between outstanding principal and OD balance, never on a negative balance.
+- **Separate Savings Pool:** daily loan interest is calculated on the full outstanding principal. The OD balance remains a separate pool until it is used for a tranche sweep or payoff.
+
+### 6. Tranche sweeps and loan restructuring
+
+- Set a tranche sweep amount, minimum OD buffer to retain, and maximum number of sweeps.
+- Set the maximum sweep count to 0 for unlimited sweeps.
+- At month end, a tranche is triggered when the OD balance above the retained buffer reaches the configured tranche size and principal remains outstanding.
+- A sweep reduces both the loan principal and OD balance by the amount swept (up to the outstanding principal).
+- Choose the post-sweep restructuring behavior:
+  - **Recalculate & Reduce EMI:** recalculate EMI over the remaining months.
+  - **Keep EMI Unchanged & Compress Tenure:** retain the active EMI so the loan can finish sooner.
+- Optionally enable **Auto-close loan with remaining OD**. When OD funds above the retained buffer cover the remaining principal, the engine uses the required amount to clear the loan and retains the buffer.
+- The ledger and summary show sweep milestones, amounts, and resulting EMI/principal effects.
+
+### 7. Calculate workflow and results
+
+- Editing inputs marks the current results as out of date; it does not run the full simulation on every keystroke.
+- Select **Calculate** to validate the required inputs and generate the current result.
+- The Calculate status indicates whether results are current or need recalculation.
+- The KPI summary reports modeled payoff timing, months saved, EMI, OD balance, interest, and comparison/savings measures.
+- The comparison baseline is simulated independently using the effective starting principal, initial ROI, same calendar and EMI day, and the same contractual EMI. It excludes OD offsets/deposits, scheduled ROI resets, and tranche sweeps.
+- Interest savings compare total daily interest accrued in the OD scenario against total daily interest accrued in that baseline. This is accrued-interest comparison, not merely the interest portion settled by EMI.
+
+### 8. Chart and month-by-month ledger
+
+- View a trajectory chart for baseline loan principal, modeled closing principal, OD balance, and tranche milestones.
+- Inspect the amortization ledger month by month, including:
+  - Active annual ROI
+  - Opening principal and opening accrued interest
+  - EMI paid
+  - Current month's daily interest accrued
+  - Interest paid from EMI
+  - Closing accrued interest carried forward
+  - Principal amortized
+  - OD deposit and closing OD balance
+  - Tranche, payoff, and restructuring actions
+  - Closing principal
+- Filter the ledger to show all months, tranche/restructure months, or ROI-reset months.
+- Edit a month's OD deposit directly in the ledger to create an override; clear all overrides with **Clear Month Overrides**.
+- The ledger distinguishes full-month interest accrued from the amount paid through EMI and any unpaid interest carried into the next month.
+
+### 9. Save, restore, and export
+
+- Save a calculated scenario in browser storage with an optional user-defined label.
+- Restore a saved scenario or delete an individual saved scenario.
+- Clear all browser-saved scenarios.
+- Saved sessions persist across page refreshes in browser storage (IndexedDB with localStorage compatibility/fallback).
+- Export a calculated scenario as a timestamped JSON backup file.
+- Restore a scenario from a JSON backup file.
+- Export the month-by-month ledger as CSV.
+- Saving or exporting results requires a current calculation, so stale results cannot be saved as if they reflected recently edited inputs.
+- Existing saved-session data is migrated with blank defaults for newer fields where needed.
+
+### 10. Fresh-session behavior
+
+- A fresh application load starts with blank user-entered loan and OD amounts, dates, and rates.
+- No sample loan scenario or sample ROI resets/month overrides are preloaded.
+- Use **Reset** to clear the current inputs, rate-reset events, and month overrides and return to the blank starting state.
+
+## Calculation conventions
+
+- Daily interest accrues using actual/actual day count: 365 days in a normal year and 366 days in a leap year.
+- On a deposit day, the OD deposit is credited before that day's interest is calculated.
+- Daily interest is accrued before the EMI is applied on the EMI day.
+- The initial loan date is day 1 of the selected start month.
+- Deposit and EMI days are independently clamped to the last day of shorter months.
+- The OD scenario stops adding deposits after payoff; the independent baseline continues to its own payoff for a fair comparison.
+- When the loan principal is fully repaid, small floating-point residue is normalized to zero to prevent later deposits.
 
 ## Requirements
 
@@ -24,46 +140,44 @@ npm run build
 npm run preview
 ```
 
-The production-ready static site is written to `dist/`.
+Run browser end-to-end tests with:
+
+```bash
+npm run test:e2e
+```
+
+The production-ready static site is written to dist/.
 
 ## Project layout
 
 ```text
 .
-├── index.html                 # Application markup
+├── index.html                 # Application markup and user-facing controls
 ├── src/
-│   ├── styles.css             # Original responsive styles
+│   ├── styles.css             # Responsive presentation
 │   ├── state.js               # Blank initial state and state factory
-│   ├── app.js                 # DOM rendering, events, browser storage and file workflows
+│   ├── app.js                 # UI rendering, events, browser storage and file workflows
 │   └── core/
-│       └── loan-engine.js     # EMI, deposit and amortization simulation logic
+│       └── loan-engine.js     # EMI, daily interest, OD and amortization simulation
 ├── tests/
-│   └── loan-engine.test.js    # Core calculation smoke/regression tests
+│   └── loan-engine.test.js    # Calculation and regression tests
+├── e2e/
+│   └── application.spec.js    # Browser workflow tests
 └── .github/
-    └── workflows/
-        └── deploy-pages.yml   # Optional GitHub Pages deployment
+    └── workflows/             # CI and GitHub Pages deployment workflows
 ```
 
-## Design notes
+## Design and maintenance notes
 
-- **No framework or runtime dependency:** the application remains plain JavaScript and CSS. Vite is used only for the local development server and production build.
-- **Calculation/UI separation:** `src/core/loan-engine.js` receives the current state as an argument and returns simulation results. It does not read or manipulate the DOM.
-- **Single application entry point:** `index.html` contains markup only and loads `src/app.js` as its sole application module. The former inline application script has been retired to prevent duplicate logic and event handlers.
-- **Initial OD accounting:** choose either OD Offset (full principal; opening OD reduces interest and remains available for sweeps) or Net Disbursement (opening OD reduces the starting principal and is not also counted as an interest offset or sweep pool). Legacy sessions using the former checkbox migrate to Net Disbursement semantics to avoid double-counting.
-- **Interest savings convention:** savings compare total daily interest accrued in the modeled scenario with a baseline using the same calendar and EMI day, but no OD offset, deposits, ROI resets, or tranche sweeps. This is accrued interest, not only the amount settled by EMI.
-- **EMI step-up:** when scheduled EMI cannot cover accrued interest, the engine raises the active EMI enough to pay accrued interest plus a small principal amount in both ROI reset modes; a later rate reset in recalculate-EMI mode can recalculate it again.
-- **Daily interest accrual:** interest accrues each calendar day using actual/actual day count (365 or 366 days in the calendar year). The loan starts on day 1 of the selected start month. OD deposits default to day 1 and EMI defaults to day 5 when their fields are left blank. Dates beyond a month's length are clamped to month-end.
-- **Legacy session compatibility:** saved snapshots that predate the deposit-day and EMI-day fields are merged with the new blank defaults, preserving the previous saved fields and behaviour.
-- **Blank new sessions:** all user-editable numeric/text fields start empty; ROI reset events and month overrides start empty. No sample scenario is loaded.
-- **Browser persistence:** saved sessions continue to use the existing IndexedDB and `localStorage` keys, so existing browser-saved sessions remain compatible.
-- **Existing data format:** session JSON and ledger CSV exports retain their existing formats.
+- **No application framework:** the application is plain JavaScript and CSS. Vite provides the development server and production build.
+- **Calculation/UI separation:** src/core/loan-engine.js accepts the application state and returns simulation results without manipulating the DOM.
+- **Application entry point:** index.html loads src/app.js as its application module.
+- **Browser-only operation:** loan calculations run in the browser; no bank credentials or external financial account connection is required.
+- **Compatibility:** legacy saved sessions using the former initial-OD checkbox are mapped to the corrected Net Disbursement treatment to avoid counting the same opening funds twice.
+- Keep calculation rules in src/core/loan-engine.js, browser interaction and persistence in src/app.js, and presentation in src/styles.css. Add regression tests when changing loan, OD, or calendar behavior.
 
 ## GitHub Pages
 
-The included workflow builds the app and publishes `dist/` whenever code is pushed to the `main` branch. In the repository, enable **Settings → Pages → GitHub Actions**.
+The included workflow builds the app and publishes dist/ when code is pushed to the main branch. In the repository, enable **Settings → Pages → GitHub Actions**.
 
 For a project site, Vite uses relative asset paths so it can be hosted under a repository subpath.
-
-## Maintenance guidance
-
-Keep calculation rules in `src/core/loan-engine.js`; keep browser interaction, rendering and persistence in `src/app.js`; keep presentation in `src/styles.css`. Add calculation tests under `tests/` when changing loan or OD behavior.
