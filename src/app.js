@@ -8,7 +8,7 @@ import {
   fmtINR,
   fmtLakhs,
   fmtCroresOrLakhs,
-  formatYM,
+  formatElapsedYM,
   calcEmi,
   monthLabel,
   simulate
@@ -159,7 +159,7 @@ function buildSessionEntry(sim, customTitle = "") {
       payoffSummary: sim.rows.length
         ? (String(sim.payoffMonthYear || "").endsWith("m+")
           ? `${sim.rows.length}m simulated • Payoff not reached`
-          : `${formatYM(sim.payoffMonths)} • Saved ${formatYM(sim.monthsSaved)}`)
+          : `${formatElapsedYM(sim.payoffElapsedMonths)} elapsed • ${sim.payoffMonths} payment periods • Saved ${formatElapsedYM(sim.monthsSaved)}`)
         : "No loan details entered",
       interestSavedText: `${fmtCroresOrLakhs(sim.interestSaved)} saved`,
       interestPaidText: `Paid: ${fmtCroresOrLakhs(sim.totalInterest)} vs. ${fmtCroresOrLakhs(sim.baseTotalInterest)} base`,
@@ -503,7 +503,7 @@ function renderKpis(sim) {
       label: "Payoff Month / Years",
       val: hasLoan ? sim.payoffMonthYear : "—",
       sub: hasLoan
-        ? (payoffNotReached ? `${sim.rows.length}m simulated • Payoff not reached` : `${formatYM(sim.payoffMonths)} • Saved ${formatYM(sim.monthsSaved)}`)
+        ? (payoffNotReached ? `${sim.rows.length}m simulated • Payoff not reached` : `${formatElapsedYM(sim.payoffElapsedMonths)} elapsed • ${sim.payoffMonths} payment periods • Saved ${formatElapsedYM(sim.monthsSaved)}`)
         : "Enter Principal, Tenure & ROI",
       cls: hasLoan ? "info" : ""
     },

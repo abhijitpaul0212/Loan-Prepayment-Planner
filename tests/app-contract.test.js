@@ -69,6 +69,12 @@ test("legacy initial OD state is migrated when restoring saved JSON", () => {
   assert.ok(app.includes("...restoredSnapshot"));
 });
 
+test("payoff KPI and saved-session summaries distinguish elapsed time from payment periods", () => {
+  assert.ok(app.includes("formatElapsedYM(sim.payoffElapsedMonths)"));
+  assert.ok(app.includes("payment periods"));
+  assert.ok(app.includes("formatElapsedYM(sim.monthsSaved)"));
+});
+
 test("saved sessions retain both browser storage backends and JSON backup paths", () => {
   assert.ok(app.includes("indexedDB.open(IDB_NAME, 1)"));
   assert.ok(app.includes("localStorage.getItem(STORAGE_KEY)"));
