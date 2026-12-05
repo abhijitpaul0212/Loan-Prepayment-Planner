@@ -109,6 +109,23 @@ const scenarios = [
     expectedOpeningPrincipal: 135000000,
     expectedFacilityLabel: "Final Savings Balance",
     requireEvent: true
+  },
+  {
+    id: "NOD-04-simultaneous-target-and-periodic-trigger",
+    title: "Non-OD edge — Target and periodic triggers coincide in one month",
+    facility: "NON_OD",
+    values: {
+      initialSavings: "13000000", monthlySavings: "1000000", savingsStartMonth: "1",
+      savingsVariance: "0", prepaymentTarget: "25000000",
+      prepaymentIntervalMonths: "12", savingsReserve: "5000000",
+      maxPrepayments: "1", restructureModeNonOd: "reduce_tenure", autoCalcEmi: true
+    },
+    resets: [],
+    overrides: {},
+    expectedOpeningPrincipal: 135000000,
+    expectedFacilityLabel: "Final Savings Balance",
+    requireEvent: true,
+    expectedSimultaneousTrigger: true
   }
 ];
 
@@ -237,6 +254,12 @@ async function runScenario(page, scenario, testInfo) {
     expect(rows.some(row => /prepayment|tranche|sweep|auto.?clos/i.test(row[col(scenario.facility === "NON_OD" ? "Prepayment / Restructure" : "Action")])))
       .toBeTruthy();
   }
+  if (scenario.expectedSimultaneousTrigger) {
+    const eventCol = col("Prepayment / Restructure");
+    const eventRows = rows.filter(row => /prepayment/i.test(row[eventCol]));
+    expect(eventRows).toHaveLength(1);
+    expect(eventRows[0][0]).toBe("Dec 2028");
+  }
 
   // Save review-ready artifacts for every scenario and browser project.
   const reportDir = path.resolve("test-results/manual-review");
@@ -268,7 +291,8 @@ async function runScenario(page, scenario, testInfo) {
       nonNegativeInterestPrincipalAndSavings: true,
       principalRollForward: true,
       allConfiguredRoiResetsPresent: true,
-      facilitySpecificSummaryPresent: true
+      facilitySpecificSummaryPresent: true,
+      simultaneousTargetAndIntervalTrigger: Boolean(scenario.expectedSimultaneousTrigger)
     }
   };
   await fs.writeFile(jsonPath, JSON.stringify(report, null, 2));
