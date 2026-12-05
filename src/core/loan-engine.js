@@ -156,7 +156,6 @@ function simulateNonOd(state) {
 
   // Continue beyond the contractual horizon to capture the actual payoff month
   // when daily accrual or a final partial payment leaves a small residual.
-  const maxSimulationMonths = tenureMonths + 120;
   for (let m = 1; m <= maxSimulationMonths && prin > 0; m++) {
     const date = new Date(Date.UTC(startYear, startMonthIndex + m - 1, 1));
     const year = date.getUTCFullYear();
