@@ -98,7 +98,187 @@ function applyEmi({ principal, accruedInterest, activeEmi, roiResetMode }) {
   };
 }
 
+
+function simulateNonOd(state) {
+  const tenureMonths = Math.round(Math.max(0, numOrZero(state.tenureYears)) * 12);
+  const initPrin = Math.max(0, numOrZero(state.principal));
+  const initRate = Math.max(0, numOrZero(state.initialRate));
+  if (initPrin <= 0 || tenureMonths <= 0) {
+    return {
+      rows: [], totalTenureMonths: 0, initPrin, computedBaseEmi: 0, initialEmi: 0,
+      finalEmi: 0, trancheCount: 0, trancheEvents: [], totalTrancheSwept: 0,
+      totalOdDeposited: Math.max(0, numOrZero(state.initialSavings)),
+      finalOdBalance: Math.max(0, numOrZero(state.initialSavings)), finalPrin: initPrin,
+      totalInterest: 0, baseTotalInterest: 0, interestSaved: 0, payoffMonths: 0,
+      payoffMonthYear: "—", monthsSaved: 0, basePayoffMonths: tenureMonths
+    };
+  }
+  const computedBaseEmi = calcEmi(initPrin, initRate, tenureMonths);
+  const initialEmi = state.autoCalcEmi
+    ? computedBaseEmi
+    : (numOrZero(state.customEmi) > 0 ? numOrZero(state.customEmi) : computedBaseEmi);
+  let activeEmi = initialEmi;
+  let prin = initPrin;
+  let savings = Math.max(0, numOrZero(state.initialSavings));
+  const initialSavings = savings;
+  const reserve = Math.max(0, numOrZero(state.savingsReserve));
+  const target = Math.max(0, numOrZero(state.prepaymentTarget));
+  const interval = Math.max(0, Math.round(numOrZero(state.prepaymentIntervalMonths)));
+  const startMonth = Math.max(1, Math.min(tenureMonths, Math.round(numOrZero(state.savingsStartMonth)) || 1));
+  const maxPrepayments = Math.max(0, Math.round(numOrZero(state.maxPrepayments)));
+  const resetMap = new Map();
+  (state.roiResets || []).forEach(ev => {
+    const mi = Math.round(numOrZero(ev.monthIndex));
+    if (mi >= 1 && ev.newRate !== "" && ev.newRate !== null && ev.newRate !== undefined) resetMap.set(Math.min(tenureMonths, mi), ev);
+  });
+  const enteredYear = Math.round(numOrZero(state.startYear));
+  const enteredMonth = Math.round(numOrZero(state.startMonth));
+  const startYear = enteredYear >= 1 ? enteredYear : 2001;
+  const startMonthIndex = enteredMonth >= 1 && enteredMonth <= 12 ? enteredMonth - 1 : 0;
+  let activeRate = initRate;
+  let accruedInterest = 0;
+  let totalInterest = 0;
+  let totalSavingsDeposited = initialSavings;
+  let prepaymentCount = 0;
+  let totalPrepaid = 0;
+  const events = [];
+  const rows = [];
+  let basePrin = initPrin;
+  let baseAccrued = 0;
+  let baseTotalInterest = 0;
+  let basePayoffMonths = tenureMonths;
+
+  for (let m = 1; m <= tenureMonths && prin > 0; m++) {
+    const date = new Date(Date.UTC(startYear, startMonthIndex + m - 1, 1));
+    const year = date.getUTCFullYear();
+    const monthIndex = date.getUTCMonth();
+    const monthLength = daysInMonth(year, monthIndex);
+    const emiDay = configuredDay(state.emiDay, 5, monthLength);
+    const dailyDenominator = daysInYear(year);
+    const openingPrin = prin;
+    const openingAccruedInterest = accruedInterest;
+    let monthInterest = 0, monthInterestPaid = 0, monthEmiPaid = 0, principalAmortized = 0;
+    let resetApplied = null;
+    if (resetMap.has(m)) {
+      const ev = resetMap.get(m);
+      activeRate = Math.max(0, numOrZero(ev.newRate));
+      if (state.roiResetMode === "recalc_emi" && prin > 0) activeEmi = calcEmi(prin, activeRate, Math.max(1, tenureMonths - m + 1));
+      resetApplied = `ROI → ${activeRate.toFixed(2)}%${ev.note ? ` (${ev.note})` : ""}`;
+    }
+    for (let day = 1; day <= monthLength; day++) {
+      if (prin > 0) {
+        const interest = prin * (activeRate / 100) / dailyDenominator;
+        accruedInterest += interest;
+        monthInterest += interest;
+        totalInterest += interest;
+      }
+      if (prin > 0 && day === emiDay) {
+        const payment = applyEmi({ principal: prin, accruedInterest, activeEmi, roiResetMode: state.roiResetMode });
+        activeEmi = payment.activeEmi;
+        accruedInterest = payment.accruedInterest;
+        monthInterestPaid += payment.interestPaid;
+        monthEmiPaid += payment.emiPaid;
+        principalAmortized += payment.principalPaid;
+        prin = Math.max(0, prin - payment.principalPaid);
+        if (prin < 1e-8) prin = 0;
+      }
+    }
+
+    let monthSavings = 0;
+    if (prin > 0 && m >= startMonth) {
+      const overrides = state.savingsOverrides || {};
+      if (Object.prototype.hasOwnProperty.call(overrides, m) && overrides[m] !== "") {
+        monthSavings = Math.max(0, numOrZero(overrides[m]));
+      } else {
+        const base = Math.max(0, numOrZero(state.monthlySavings));
+        const variance = Math.max(0, numOrZero(state.savingsVariance));
+        const wave = Math.sin(m * 0.65) * 0.7 + Math.cos(m * 0.27) * 0.3;
+        monthSavings = Math.max(0, Math.round(base + wave * variance));
+      }
+      savings += monthSavings;
+      totalSavingsDeposited += monthSavings;
+    }
+
+    let actionText = resetApplied || "—";
+    let isTrancheRow = false;
+    const intervalDue = interval > 0 && m >= startMonth && (m - startMonth + 1) % interval === 0;
+    const targetReached = target > 0 && savings >= target;
+    const eligibleSavings = Math.max(0, savings - reserve);
+    const triggerDue = targetReached || intervalDue;
+    if (prin > 0 && eligibleSavings > 0 && triggerDue && (maxPrepayments === 0 || prepaymentCount < maxPrepayments)) {
+      const principalBefore = prin;
+      const prepaid = Math.min(prin, eligibleSavings);
+      prin = Math.max(0, prin - prepaid);
+      savings = Math.max(reserve, savings - prepaid);
+      prepaymentCount += 1;
+      totalPrepaid += prepaid;
+      isTrancheRow = true;
+      if (prin === 0) activeEmi = 0;
+      else if (state.restructureMode === "reduce_emi") activeEmi = calcEmi(prin, activeRate, Math.max(1, tenureMonths - m));
+      const eventLabel = `${monthLabel(m, state.startYear, state.startMonth)} #${m}`;
+      actionText = `Prepayment #${prepaymentCount} ${fmtLakhs(prepaid)} applied → New Principal ${fmtINR(prin)}${prin > 0 ? `, EMI ${fmtINR(activeEmi)}` : " • Loan Cleared"}`;
+      events.push({ month: m, label: eventLabel, trancheNo: prepaymentCount, sweptAmt: prepaid, newPrin: prin, newEmi: activeEmi, odAfter: savings, principalBefore });
+    } else if (prin > 0 && eligibleSavings >= prin && (maxPrepayments === 0 || prepaymentCount < maxPrepayments)) {
+      // The savings reserve is protected; any eligible excess can close the loan.
+      const principalBefore = prin;
+      const prepaid = prin;
+      prin = 0;
+      savings -= prepaid;
+      prepaymentCount += 1;
+      totalPrepaid += prepaid;
+      isTrancheRow = true;
+      activeEmi = 0;
+      actionText = `Final payoff #${prepaymentCount} ${fmtLakhs(prepaid)} applied → Loan Cleared; reserve retained`;
+      events.push({ month: m, label: `${monthLabel(m, state.startYear, state.startMonth)} #${m}`, trancheNo: prepaymentCount, sweptAmt: prepaid, newPrin: 0, newEmi: 0, odAfter: savings, principalBefore });
+    }
+
+    const ymText = monthLabel(m, state.startYear, state.startMonth);
+    rows.push({
+      monthIndex: m, label: ymText === `Month #${m}` ? ymText : `${ymText} #${m}`,
+      ymLabel: ymText, rate: activeRate, openingPrin, emiPaid: monthEmiPaid,
+      openingAccruedInterest, interest: monthInterest, interestPaid: monthInterestPaid,
+      closingAccruedInterest: accruedInterest, prinAmortized: principalAmortized,
+      deposit: monthSavings, odBalance: savings, actionText, closingPrin: prin,
+      baseClosingPrin: basePrin, isTrancheRow, isResetRow: Boolean(resetApplied),
+      depositDay: null, emiDay, daysInMonth: monthLength
+    });
+  }
+
+  for (let m = 1; m <= tenureMonths && basePrin > 0; m++) {
+    const date = new Date(Date.UTC(startYear, startMonthIndex + m - 1, 1));
+    const year = date.getUTCFullYear();
+    const monthLength = daysInMonth(year, date.getUTCMonth());
+    const emiDay = configuredDay(state.emiDay, 5, monthLength);
+    const denom = daysInYear(year);
+    for (let day = 1; day <= monthLength && basePrin > 0; day++) {
+      const interest = basePrin * (initRate / 100) / denom;
+      baseAccrued += interest;
+      baseTotalInterest += interest;
+      if (day === emiDay) {
+        const interestPaid = Math.min(baseAccrued, initialEmi);
+        const principalPaid = Math.min(basePrin, Math.max(0, initialEmi - interestPaid));
+        baseAccrued = Math.max(0, baseAccrued - interestPaid);
+        basePrin = Math.max(0, basePrin - principalPaid);
+      }
+    }
+    if (rows[m - 1]) rows[m - 1].baseClosingPrin = basePrin;
+    if (basePrin <= 0) basePayoffMonths = m;
+  }
+  const payoffRow = rows.find(row => row.closingPrin <= 0);
+  const payoffMonths = payoffRow ? payoffRow.monthIndex : tenureMonths;
+  return {
+    rows, totalTenureMonths: tenureMonths, initPrin, computedBaseEmi, initialEmi,
+    finalEmi: activeEmi, trancheCount: prepaymentCount, trancheEvents: events,
+    totalTrancheSwept: totalPrepaid, totalOdDeposited: totalSavingsDeposited,
+    finalOdBalance: savings, finalPrin: prin, totalInterest, baseTotalInterest,
+    interestSaved: Math.max(0, baseTotalInterest - totalInterest), payoffMonths,
+    basePayoffMonths, payoffMonthYear: payoffRow ? payoffRow.ymLabel : `${tenureMonths}m+`,
+    monthsSaved: Math.max(0, basePayoffMonths - payoffMonths)
+  };
+}
+
 export function simulate(state) {
+  if (state.facilityType === "NON_OD") return simulateNonOd(state);
   const tenureYrs = Math.max(0, numOrZero(state.tenureYears));
   const totalTenureMonths = Math.round(tenureYrs * 12);
   const initPrin = getEffectiveInitialPrincipal(state);

@@ -545,3 +545,10 @@
     padding: 24px 12px;
     font-size: 0.75rem;
   }
+
+
+/* Facility-specific panels use the native hidden state even inside card layouts. */
+#odControlsCard[hidden],
+#nonOdControlsCard[hidden] {
+  display: none !important;
+}
