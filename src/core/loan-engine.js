@@ -224,7 +224,7 @@ function simulateNonOd(state) {
       // the previous EMI still reflects the pre-sweep principal. Add only that
       // avoidable-interest delta to the next payment; do not capitalize it or
       // permanently increase the restructured EMI.
-      const nextEmiAdjustment = principalBefore > 0
+      const nextEmiAdjustment = state.restructureMode === "reduce_emi" && principalBefore > 0
         ? Math.max(0, interestSinceLastEmi * (prepaid / principalBefore))
         : 0;
       pendingEmiAdjustment += nextEmiAdjustment;
