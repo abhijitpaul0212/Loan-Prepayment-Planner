@@ -879,7 +879,7 @@ function bindEvents() {
     refreshAll(false);
   });
   document.getElementById("ledgerFilter").addEventListener("change", () => {
-    renderLedger(simulate(state));
+    if (lastSimulation) renderLedger(lastSimulation);
   });
 
   document.getElementById("btnSaveSessionHeader").addEventListener("click", () => {
@@ -929,8 +929,14 @@ function bindEvents() {
     resetEverythingToDefaults("All fields, ROI resets, and overrides cleared.");
   });
 
+  document.getElementById("btnCalculate").addEventListener("click", calculateAndRender);
+
   document.getElementById("btnExportCsv").addEventListener("click", () => {
-    const sim = simulate(state);
+    if (!lastSimulation || inputsDirty) {
+      setSessionStatus("Please click Calculate before exporting the ledger.", true);
+      return;
+    }
+    const sim = lastSimulation;
     const headers = ["Month","Active ROI (%)","Opening Principal","Opening Accrued Interest","EMI Paid","Current Month Interest Accrued","Interest Paid From EMI","Closing Accrued Interest","Principal Amortized","OD Deposit","OD Balance","Action","Closing Principal"];
     const lines = [headers.join(",")];
     sim.rows.forEach(r => {
