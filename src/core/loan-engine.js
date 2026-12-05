@@ -140,7 +140,7 @@ export function simulate(state) {
   const emiDay = numOrZero(state.emiDay) || 5;
 
   let prin = initPrin;
-  let basePrin = initPrin;
+  let basePrin = initPrin;\n  let basePayoffMonths = totalTenureMonths;
   let activeRate = initRate;
   const netDisbursementMode = state.initialOdAccountingMode === "net_disbursement" || (!state.initialOdAccountingMode && state.deductInitialOdFromPrincipal);
   // In net-disbursement mode the opening OD funds have already reduced the loan
@@ -332,7 +332,7 @@ export function simulate(state) {
   const payoffMonthRow = rows.find(row => row.closingPrin <= 0);
   const payoffMonths = payoffMonthRow ? payoffMonthRow.monthIndex : totalTenureMonths;
   const payoffMonthYear = payoffMonthRow ? payoffMonthRow.ymLabel : `${totalTenureMonths}m+`;
-  const monthsSaved = Math.max(0, totalTenureMonths - payoffMonths);
+  const monthsSaved = Math.max(0, basePayoffMonths - payoffMonths);
   const interestSaved = Math.max(0, baseTotalInterest - totalInterest);
 
   return {
