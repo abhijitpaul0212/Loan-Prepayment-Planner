@@ -747,9 +747,11 @@ function refreshAll(rerenderResets = false) {
   // Input edits only update the draft state. The loan engine runs exclusively
   // from the explicit Calculate action.
   inputsDirty = true;
-  const sim = lastSimulation || { initPrin: numOrZero(state.principal), computedBaseEmi: calcEmi(numOrZero(state.principal), numOrZero(state.initialRate), numOrZero(state.tenureYears) * 12) };
   const rawPrin = numOrZero(state.principal);
   const rawInitOd = numOrZero(state.initialOdBalance);
+  const netMode = state.initialOdAccountingMode === "net_disbursement" || (!state.initialOdAccountingMode && state.deductInitialOdFromPrincipal);
+  const draftInitPrin = Math.max(0, rawPrin - (netMode ? rawInitOd : 0));
+  const sim = { initPrin: draftInitPrin, computedBaseEmi: calcEmi(draftInitPrin, numOrZero(state.initialRate), numOrZero(state.tenureYears) * 12) };
 
   document.getElementById("lblPrincipal").textContent = rawPrin > 0 ? fmtLakhs(rawPrin) : "";
   document.getElementById("lblInitialOd").textContent = rawInitOd > 0 ? fmtLakhs(rawInitOd) : "";
