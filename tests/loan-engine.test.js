@@ -948,10 +948,10 @@ test("NON_OD reports an unreached payoff instead of treating the simulation hori
     savingsReserve: 0
   });
   const result = simulate(state);
-  assert.equal(result.rows.length, 12);
+  assert.equal(result.rows.length, 132);
   assert.ok(result.finalPrin > 0);
   assert.equal(result.payoffMonths, 0);
-  assert.equal(result.payoffMonthYear, "12m+");
+  assert.equal(result.payoffMonthYear, "132m+");
   assert.equal(result.monthsSaved, 0);
 });
 
