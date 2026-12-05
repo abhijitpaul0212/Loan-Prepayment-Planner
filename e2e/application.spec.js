@@ -73,6 +73,25 @@ test("browser saved sessions persist across reload and restore the saved calcula
   await expect(page.locator("#savedSessionsList")).toContainText("No saved sessions yet");
 });
 
+test("manual EMI waits for Calculate and reports zero months saved without OD payments", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("#principal").fill("12000000");
+  await page.locator("#tenureYears").fill("25");
+  await page.locator("#startYear").fill("2028");
+  await page.locator("#startMonth").fill("1");
+  await page.locator("#initialRate").fill("8.4");
+  await page.locator("#autoCalcEmi").uncheck();
+  await page.locator("#customEmi").fill("100000");
+  await page.locator("#initialOdBalance").fill("0");
+  await page.locator("#baseOdDeposit").fill("0");
+  await page.locator("#trancheSize").fill("0");
+  await expect(page.locator("#ledgerBody")).toContainText("No schedule rows yet");
+  await page.locator("#btnCalculate").click();
+  await expect(page.locator("#kpiRow")).toContainText("₹1,00,000");
+  await expect(page.locator("#kpiRow")).toContainText("Saved 0y 0m (0m)");
+  await expect(page.locator("#kpiRow")).toContainText("₹0.00L saved");
+});
+
 test("tranche controls and auto-close remain usable together without a page crash", async ({ page }) => {
   const pageErrors = [];
   page.on("pageerror", error => pageErrors.push(error.message));
