@@ -194,7 +194,7 @@ function sanitizeFileSlug(name) {
     .slice(0, 48) || "loan_session";
 }
 
-async function saveSessionToFilesystem(sim) {
+function saveSessionToFilesystem(sim) {
   if (!sim || inputsDirty) { setSessionStatus("Please click Calculate before saving this backup.", true); return; }
   const labelInput = document.getElementById("sessionLabelInput");
   const customTitle = labelInput ? labelInput.value.trim() : "";
@@ -222,16 +222,28 @@ async function saveSessionToFilesystem(sim) {
   // access and may fail on managed browsers or restricted folders.
   const blob = new Blob([payload], { type: "application/json;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = fileName;
-  a.rel = "noopener";
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  const downloadLink = document.createElement("a");
+  downloadLink.href = url;
+  downloadLink.download = fileName;
+  downloadLink.style.position = "fixed";
+  downloadLink.style.left = "-10000px";
+  downloadLink.setAttribute("aria-hidden", "true");
+  document.body.appendChild(downloadLink);
+
+  // Keep the anchor and object URL alive long enough for Chromium/WebKit to
+  // start the download. This remains synchronous within the user's click.
+  downloadLink.dispatchEvent(new MouseEvent("click", {
+    bubbles: true,
+    cancelable: true,
+    view: window
+  }));
+  window.setTimeout(() => {
+    downloadLink.remove();
+    URL.revokeObjectURL(url);
+  }, 60_000);
+
   if (labelInput) labelInput.value = "";
-  setSessionStatus(`Downloaded "${fileName}" to Downloads.`);
+  setSessionStatus(`Download requested: "${fileName}". Check your browser Downloads.`);
 }
 
 function applyRestoredPayload(rawText, fileName = "file") {
