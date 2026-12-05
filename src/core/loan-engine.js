@@ -196,6 +196,7 @@ function simulateNonOd(state) {
         principalAmortized += payment.principalPaid;
         prin = Math.max(0, prin - payment.principalPaid);
         if (prin < 1e-8) prin = 0;
+        if (prin === 0) activeEmi = 0;
       }
     }
 
