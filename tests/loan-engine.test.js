@@ -515,3 +515,88 @@ test("recurring OD deposit is skipped when the EMI clears the loan before deposi
   assert.equal(result.finalOdBalance, 275_000);
   assert.equal(result.totalOdDeposited, 275_000);
 });
+
+// Full-size manual validation scenarios. These lock the manually checked
+// baseline and the two day-1 OD funding strategies into the CI suite.
+test("manual scenario 1: no OD matches the independent 27-year baseline", () => {
+  const state = createFreshDefaultState();
+  Object.assign(state, {
+    principal: 13_500_000, tenureYears: 27, startYear: 2028, startMonth: 1,
+    initialRate: 8.5, autoCalcEmi: true, initialOdBalance: 0,
+    baseOdDeposit: 0, odVariance: 0, adhocDrag: 0, trancheSize: 0,
+    depositDay: 1, emiDay: 5, odOffsetMode: "offset_interest",
+    initialOdAccountingMode: "offset_only"
+  });
+  const result = simulate(state);
+  assert.equal(result.payoffMonths, 324);
+  assert.equal(result.finalPrin, 0);
+  assert.ok(Math.abs(result.totalInterest - result.baseTotalInterest) < 1);
+  assert.ok(Math.abs(result.baseTotalInterest - 20_200_000) < 150_000);
+});
+
+test("manual scenario 2: ₹10 lakh opening OD with no recurring deposits", () => {
+  const state = createFreshDefaultState();
+  Object.assign(state, {
+    principal: 13_500_000, tenureYears: 27, startYear: 2028, startMonth: 1,
+    initialRate: 8.5, autoCalcEmi: true, initialOdBalance: 1_000_000,
+    baseOdDeposit: 0, odVariance: 0, adhocDrag: 0, trancheSize: 0,
+    depositDay: 1, emiDay: 5, odOffsetMode: "offset_interest",
+    initialOdAccountingMode: "offset_only"
+  });
+  const result = simulate(state);
+  assert.equal(result.payoffMonths, 258);
+  assert.equal(result.finalPrin, 0);
+  assert.equal(result.finalOdBalance, 1_000_000);
+  assert.ok(Math.abs(result.totalInterest - 13_900_000) < 100_000);
+  assert.ok(Math.abs(result.baseTotalInterest - 20_200_000) < 150_000);
+});
+
+test("manual scenario 3: ₹10 lakh opening OD plus ₹25,000 monthly deposits on day 1", () => {
+  const state = createFreshDefaultState();
+  Object.assign(state, {
+    principal: 13_500_000, tenureYears: 27, startYear: 2028, startMonth: 1,
+    initialRate: 8.5, autoCalcEmi: true, initialOdBalance: 1_000_000,
+    baseOdDeposit: 25_000, odVariance: 0, adhocDrag: 0, trancheSize: 0,
+    depositDay: 1, emiDay: 5, odOffsetMode: "offset_interest",
+    initialOdAccountingMode: "offset_only"
+  });
+  const result = simulate(state);
+  assert.equal(result.payoffMonths, 204);
+  assert.equal(result.finalPrin, 0);
+  assert.equal(result.finalOdBalance, 6_100_000);
+  assert.ok(Math.abs(result.totalInterest - 6_723_000) < 50_000);
+  assert.ok(Math.abs(result.baseTotalInterest - 20_200_000) < 150_000);
+});
+
+// Scenario A is Scenario 4 with the three manually tested annual rate resets.
+// It also covers the PR #9 rule: the payoff-month day-10 deposit must not post
+// after the day-5 EMI has cleared the loan.
+test("manual scenario A: day-10 OD deposits, ROI resets, and no post-payoff deposit", () => {
+  const state = createFreshDefaultState();
+  Object.assign(state, {
+    principal: 13_500_000, tenureYears: 27, startYear: 2028, startMonth: 1,
+    initialRate: 8.5, autoCalcEmi: true, initialOdBalance: 1_000_000,
+    baseOdDeposit: 25_000, odVariance: 0, adhocDrag: 0, trancheSize: 0,
+    depositDay: 10, emiDay: 5, odOffsetMode: "offset_interest",
+    initialOdAccountingMode: "offset_only",
+    roiResets: [
+      { id: 1, monthIndex: 7, newRate: 9.5, note: "July 2028 reset" },
+      { id: 2, monthIndex: 19, newRate: 7.5, note: "July 2029 reset" },
+      { id: 3, monthIndex: 31, newRate: 8.25, note: "July 2030 reset" }
+    ]
+  });
+  const result = simulate(state);
+  const finalMonth = result.rows.at(-1);
+  assert.equal(result.payoffMonths, 201);
+  assert.equal(result.finalPrin, 0);
+  assert.equal(result.rows[0].rate, 8.5);
+  assert.equal(result.rows[6].rate, 9.5);
+  assert.equal(result.rows[18].rate, 7.5);
+  assert.equal(result.rows[30].rate, 8.25);
+  assert.equal(result.rows[0].deposit, 25_000);
+  assert.ok(Math.abs(result.rows[0].interest - 89_310) < 1);
+  assert.equal(finalMonth.deposit, 0);
+  assert.equal(result.finalOdBalance, 6_000_000);
+  assert.ok(Math.abs(result.totalInterest - 7_874_000) < 50_000);
+  assert.ok(Math.abs(result.baseTotalInterest - 20_200_000) < 150_000);
+});
