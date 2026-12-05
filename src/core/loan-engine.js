@@ -162,7 +162,7 @@ function simulateNonOd(state) {
     const dailyDenominator = daysInYear(year);
     const openingPrin = prin;
     const openingAccruedInterest = accruedInterest;
-    let monthInterest = 0, monthInterestPaid = 0, monthEmiPaid = 0, principalAmortized = 0;
+    let monthInterest = 0, monthInterestPaid = 0, monthEmiPaid = 0, principalAmortized = 0, monthEmiAdjustment = 0;
     let resetApplied = null;
     if (resetMap.has(m)) {
       const ev = resetMap.get(m);
