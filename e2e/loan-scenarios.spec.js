@@ -117,7 +117,7 @@ const scenarios = [
     values: {
       initialSavings: "1300000", monthlySavings: "100000", savingsStartMonth: "1",
       savingsVariance: "0", prepaymentTarget: "2500000",
-      prepaymentIntervalMonths: "12", savingsReserve: "5000000",
+      prepaymentIntervalMonths: "12", savingsReserve: "500000",
       maxPrepayments: "1", restructureModeNonOd: "reduce_tenure", autoCalcEmi: true
     },
     resets: [],
