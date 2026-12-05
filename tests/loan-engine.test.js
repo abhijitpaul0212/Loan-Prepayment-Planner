@@ -561,10 +561,23 @@ test("manual scenario 3: ₹10 lakh opening OD plus ₹25,000 monthly deposits o
     initialOdAccountingMode: "offset_only"
   });
   const result = simulate(state);
+  const firstMonth = result.rows[0];
+  const finalMonth = result.rows.at(-1);
+
   assert.equal(result.payoffMonths, 204);
   assert.equal(result.finalPrin, 0);
+
+  // A day-1 deposit is credited before the day-5 EMI, including in the
+  // payoff month. Lock the first-month ledger and final-month timing.
+  assert.equal(firstMonth.deposit, 25_000);
+  assert.equal(firstMonth.odBalance, 1_025_000);
+  assert.ok(Math.abs(firstMonth.interest - 89_258) < 1);
+  assert.ok(Math.abs(firstMonth.interestPaid - 14_486) < 1);
+  assert.ok(Math.abs(firstMonth.closingAccruedInterest - 74_772) < 1);
+  assert.equal(finalMonth.deposit, 25_000);
+  assert.ok(Math.abs(finalMonth.emiPaid - 6_213) < 1);
   assert.equal(result.finalOdBalance, 6_100_000);
-  assert.ok(result.totalInterest < result.baseTotalInterest);
+  assert.ok(Math.abs(result.totalInterest - 8_112_891.2572) < 1);
   assert.ok(Math.abs(result.baseTotalInterest - 20_200_000) < 150_000);
 });
 
