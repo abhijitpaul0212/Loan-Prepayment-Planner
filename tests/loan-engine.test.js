@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createFreshDefaultState } from "../src/state.js";
-import { calcEmi, simulate } from "../src/core/loan-engine.js";
+import { calcEmi, fmtLakhs, simulate } from "../src/core/loan-engine.js";
 
 test("fresh state has no sample scenario", () => {
   const state = createFreshDefaultState();
@@ -612,4 +612,61 @@ test("manual scenario A: day-10 OD deposits, ROI resets, and no post-payoff depo
   assert.equal(result.finalOdBalance, 6_000_000);
   assert.ok(Math.abs(result.totalInterest - 7_874_000) < 50_000);
   assert.ok(Math.abs(result.baseTotalInterest - 20_200_000) < 150_000);
+});
+
+
+test("manual EMI is used by both the OD scenario and independent baseline", () => {
+  const state = createFreshDefaultState();
+  Object.assign(state, {
+    principal: 12_000_000, tenureYears: 25, startYear: 2028, startMonth: 1,
+    initialRate: 8.4, autoCalcEmi: false, customEmi: 100_000,
+    initialOdBalance: 0, baseOdDeposit: 0, odVariance: 0, adhocDrag: 0,
+    trancheSize: 0, depositDay: 10, emiDay: 5, odOffsetMode: "separate_pool",
+    initialOdAccountingMode: "offset_only"
+  });
+  const result = simulate(state);
+  assert.equal(result.initialEmi, 100_000);
+  assert.equal(result.payoffMonths, result.basePayoffMonths);
+  assert.equal(result.monthsSaved, 0);
+  assert.ok(Math.abs(result.totalInterest - result.baseTotalInterest) < 1);
+});
+
+test("comprehensive practical scenario exercises resets, overrides, OD pool, tranches, restructuring and auto-close", () => {
+  const state = createFreshDefaultState();
+  Object.assign(state, {
+    principal: 12_000_000, tenureYears: 25, startYear: 2028, startMonth: 1,
+    initialRate: 8.4, autoCalcEmi: false, customEmi: 100_000,
+    initialOdBalance: 1_200_000, baseOdDeposit: 75_000,
+    odVariance: 20_000, adhocDrag: 10_000,
+    depositDay: 10, emiDay: 5, odOffsetMode: "separate_pool",
+    initialOdAccountingMode: "offset_only",
+    trancheSize: 1_500_000, minOdBuffer: 500_000, maxTranches: 3,
+    restructureMode: "reduce_emi", autoFullPayoff: true,
+    roiResetMode: "recalc_emi",
+    roiResets: [
+      { id: 1, monthIndex: 7, newRate: 9.0, note: "Jul 2028" },
+      { id: 2, monthIndex: 19, newRate: 8.25, note: "Jul 2029" },
+      { id: 3, monthIndex: 31, newRate: 8.75, note: "Jul 2030" },
+      { id: 4, monthIndex: 49, newRate: 8.0, note: "Jan 2032" }
+    ],
+    overrides: { 12: 200_000, 24: 0, 36: 150_000, 60: 0 }
+  });
+  const result = simulate(state);
+  assert.ok(result.rows.length > 0);
+  assert.equal(result.rows[0].rate, 8.4);
+  assert.equal(result.rows[6].rate, 9.0);
+  assert.equal(result.rows[18].rate, 8.25);
+  assert.equal(result.rows[30].rate, 8.75);
+  assert.equal(result.rows[48].rate, 8.0);
+  assert.ok(result.trancheCount <= 3);
+  assert.ok(result.trancheEvents.length <= 3);
+  assert.ok(result.rows.some(row => row.isTrancheRow));
+  assert.equal(result.finalPrin, 0);
+  assert.ok(result.finalOdBalance >= 0);
+  assert.ok(result.rows.every(row => row.closingPrin >= 0 && row.odBalance >= 0));
+});
+
+test("amount formatter switches from lakh to crore at one crore", () => {
+  assert.equal(fmtLakhs(12_000_000), "₹1.20 Cr");
+  assert.equal(fmtLakhs(1_200_000), "₹12.00L");
 });

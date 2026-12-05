@@ -16,6 +16,9 @@ import {
 
 let state = createFreshDefaultState();
 let nextResetId = 1;
+let lastSimulation = null;
+let lastCalculatedState = null;
+let inputsDirty = true;
 
 function formatTimestamp(dateObj = new Date()) {
   return dateObj.toLocaleString("en-IN", {
@@ -166,6 +169,7 @@ function buildSessionEntry(sim, customTitle = "") {
 }
 
 async function saveCurrentSession(sim) {
+  if (!sim || inputsDirty) { setSessionStatus("Please click Calculate before saving this session.", true); return; }
   const labelInput = document.getElementById("sessionLabelInput");
   const customTitle = labelInput ? labelInput.value.trim() : "";
   const entry = buildSessionEntry(sim, customTitle);
@@ -190,80 +194,8 @@ function sanitizeFileSlug(name) {
     .slice(0, 48) || "loan_session";
 }
 
-const IDB_HANDLES_KEY = "loan_planner_downloads_dir_handle_v1";
-
-function buildSessionFileName(dateObj = new Date()) {
-  const pad2 = n => String(n).padStart(2, "0");
-  const yyyy = dateObj.getFullYear();
-  const mm = pad2(dateObj.getMonth() + 1);
-  const dd = pad2(dateObj.getDate());
-  const hours24 = dateObj.getHours();
-  const ampm = hours24 >= 12 ? "pm" : "am";
-  const hours12 = pad2(hours24 % 12 === 0 ? 12 : hours24 % 12);
-  const min = pad2(dateObj.getMinutes());
-  const sec = pad2(dateObj.getSeconds());
-  return `loan_planner_saved_${yyyy}-${mm}-${dd}_${hours12}-${min}-${sec}_${ampm}.json`;
-}
-
-async function saveCachedDirHandle(dirHandle) {
-  try {
-    const db = await openSessionsDb();
-    await new Promise((resolve, reject) => {
-      const tx = db.transaction(IDB_STORE, "readwrite");
-      const store = tx.objectStore(IDB_STORE);
-      const req = store.put(dirHandle, IDB_HANDLES_KEY);
-      req.onsuccess = () => resolve(true);
-      req.onerror = () => reject(req.error);
-    });
-  } catch (err) {}
-}
-
-async function getCachedDirHandle() {
-  try {
-    const db = await openSessionsDb();
-    return await new Promise((resolve, reject) => {
-      const tx = db.transaction(IDB_STORE, "readonly");
-      const store = tx.objectStore(IDB_STORE);
-      const req = store.get(IDB_HANDLES_KEY);
-      req.onsuccess = () => resolve(req.result || null);
-      req.onerror = () => reject(req.error);
-    });
-  } catch (err) {
-    return null;
-  }
-}
-
-async function verifyHandlePermission(handle, readWrite = true) {
-  if (!handle) return false;
-  const opts = { mode: readWrite ? "readwrite" : "read" };
-  try {
-    if ((await handle.queryPermission(opts)) === "granted") return true;
-    if ((await handle.requestPermission(opts)) === "granted") return true;
-  } catch (err) {}
-  return false;
-}
-
-async function resolveDownloadsDirectory(readWrite = true) {
-  // 1. Reuse previously authorized Downloads directory handle if available
-  const cached = await getCachedDirHandle();
-  if (cached && (await verifyHandlePermission(cached, readWrite))) {
-    return cached;
-  }
-
-  // 2. Ask user to pick the Downloads folder once via Directory Picker starting in Downloads
-  if (typeof window.showDirectoryPicker === "function") {
-    const pickedDir = await window.showDirectoryPicker({
-      id: "loan-planner-downloads-only",
-      mode: readWrite ? "readwrite" : "read",
-      startIn: "downloads"
-    });
-    await saveCachedDirHandle(pickedDir);
-    return pickedDir;
-  }
-  return null;
-}
-
-async function saveSessionToFilesystem(sim) {
+function saveSessionToFilesystem(sim) {
+  if (!sim || inputsDirty) { setSessionStatus("Please click Calculate before saving this backup.", true); return; }
   const labelInput = document.getElementById("sessionLabelInput");
   const customTitle = labelInput ? labelInput.value.trim() : "";
   const now = new Date();
@@ -273,11 +205,6 @@ async function saveSessionToFilesystem(sim) {
   if (!customTitle) {
     entry.title = `Saved ${entry.savedAtFormatted}`;
   }
-
-  // Also keep a copy in browser saved list so user can see/manage it here if desired
-  const existing = loadSavedSessions();
-  await persistSavedSessions([entry, ...existing]);
-  renderSavedSessions();
 
   const fileName = buildSessionFileName(now);
 
@@ -290,51 +217,38 @@ async function saveSessionToFilesystem(sim) {
     session: entry
   }, null, 2);
 
-  // Use a single-file picker only; exporting one JSON file must never ask
-  // the user to select a website or system directory.
-  if (typeof window.showSaveFilePicker === "function") {
-    try {
-      const handle = await window.showSaveFilePicker({
-        id: "loan-planner-save-file-downloads",
-        startIn: "downloads",
-        suggestedName: fileName,
-        types: [{
-          description: "Loan Prepayment Session JSON",
-          accept: { "application/json": [".json"] }
-        }]
-      });
-      const writable = await handle.createWritable();
-      await writable.write(payload);
-      await writable.close();
-      if (labelInput) labelInput.value = "";
-      setSessionStatus(`Saved "${handle.name || fileName}" in Downloads.`);
-      return;
-    } catch (err) {
-      if (err && err.name === "AbortError") {
-        setSessionStatus("File save cancelled.");
-        return;
-      }
-      // Fall through to a normal browser download if the picker is unavailable.
-    }
-  }
-
-  // Standard browser download fallback (Android Chrome / iOS Safari) & non-FS-API browsers
-  // Saves directly to device Downloads folder with exact loan_planner_saved_<timestamp>_<am/pm>.json name
+  // Export a single JSON backup as a normal browser download.
+  // Do not invoke File System Access pickers: they can prompt for directory
+  // access and may fail on managed browsers or restricted folders.
   const blob = new Blob([payload], { type: "application/json;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = fileName;
-  a.rel = "noopener";
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  setTimeout(() => URL.revokeObjectURL(url), 1500);
+  const downloadLink = document.createElement("a");
+  downloadLink.href = url;
+  downloadLink.download = fileName;
+  downloadLink.style.position = "fixed";
+  downloadLink.style.left = "-10000px";
+  downloadLink.setAttribute("aria-hidden", "true");
+  document.body.appendChild(downloadLink);
+
+  // Keep the anchor and object URL alive long enough for Chromium/WebKit to
+  // start the download. This remains synchronous within the user's click.
+  downloadLink.dispatchEvent(new MouseEvent("click", {
+    bubbles: true,
+    cancelable: true,
+    view: window
+  }));
+  window.setTimeout(() => {
+    downloadLink.remove();
+    URL.revokeObjectURL(url);
+  }, 60_000);
+
   if (labelInput) labelInput.value = "";
-  setSessionStatus(`Downloaded "${fileName}" to Downloads.`);
+  setSessionStatus(`Download requested: "${fileName}". Check your browser Downloads.`);
 }
 
 function applyRestoredPayload(rawText, fileName = "file") {
+  lastSimulation = null;
+  lastCalculatedState = null;
   let parsed;
   try {
     parsed = JSON.parse(rawText);
@@ -833,6 +747,8 @@ function syncInputsFromState() {
 
 function resetEverythingToDefaults(statusNote = "") {
   state = createFreshDefaultState();
+  lastSimulation = null;
+  lastCalculatedState = null;
   nextResetId = 1;
   syncInputsFromState();
   refreshAll(true);
@@ -840,9 +756,14 @@ function resetEverythingToDefaults(statusNote = "") {
 }
 
 function refreshAll(rerenderResets = false) {
-  const sim = simulate(state);
+  // Input edits only update the draft state. The loan engine runs exclusively
+  // from the explicit Calculate action.
+  inputsDirty = true;
   const rawPrin = numOrZero(state.principal);
   const rawInitOd = numOrZero(state.initialOdBalance);
+  const netMode = state.initialOdAccountingMode === "net_disbursement" || (!state.initialOdAccountingMode && state.deductInitialOdFromPrincipal);
+  const draftInitPrin = Math.max(0, rawPrin - (netMode ? rawInitOd : 0));
+  const sim = { initPrin: draftInitPrin, computedBaseEmi: calcEmi(draftInitPrin, numOrZero(state.initialRate), numOrZero(state.tenureYears) * 12) };
 
   document.getElementById("lblPrincipal").textContent = rawPrin > 0 ? fmtLakhs(rawPrin) : "";
   document.getElementById("lblInitialOd").textContent = rawInitOd > 0 ? fmtLakhs(rawInitOd) : "";
@@ -872,9 +793,41 @@ function refreshAll(rerenderResets = false) {
   }
 
   if (rerenderResets) renderResetEvents();
+  const status = document.getElementById("calculationStatus");
+  if (status) status.textContent = "Inputs changed — click Calculate to refresh results.";
+  const calculateButton = document.getElementById("btnCalculate");
+  if (calculateButton) calculateButton.disabled = false;
+  if (!lastSimulation) {
+    renderKpis({ rows: [], finalEmi: 0, initialEmi: 0, finalOdBalance: 0, finalPrin: 0, totalInterest: 0, baseTotalInterest: 0, interestSaved: 0, payoffMonths: 0, monthsSaved: 0 });
+    renderChart({ rows: [] });
+    renderLedger({ rows: [] });
+  }
+}
+
+function calculateAndRender() {
+  // Validate the minimum required inputs before entering the simulation.
+  const errors = [];
+  if (numOrZero(state.principal) <= 0) errors.push("Enter a positive loan principal.");
+  if (numOrZero(state.tenureYears) <= 0) errors.push("Enter a positive loan tenure.");
+  if (numOrZero(state.initialRate) < 0) errors.push("Enter a valid annual interest rate.");
+  if (!state.autoCalcEmi && numOrZero(state.customEmi) <= 0) errors.push("Enter a positive base EMI or enable Auto-calculate EMI.");
+  if (errors.length) {
+    const status = document.getElementById("calculationStatus");
+    if (status) status.textContent = errors.join(" ");
+    return false;
+  }
+  const sim = simulate(state);
+  lastSimulation = sim;
+  lastCalculatedState = JSON.parse(JSON.stringify(state));
+  inputsDirty = false;
   renderKpis(sim);
   renderChart(sim);
   renderLedger(sim);
+  const status = document.getElementById("calculationStatus");
+  if (status) status.textContent = "Results are up to date.";
+  const calculateButton = document.getElementById("btnCalculate");
+  if (calculateButton) calculateButton.disabled = true;
+  return true;
 }
 
 function bindEvents() {
@@ -940,20 +893,20 @@ function bindEvents() {
     refreshAll(false);
   });
   document.getElementById("ledgerFilter").addEventListener("change", () => {
-    renderLedger(simulate(state));
+    if (lastSimulation) renderLedger(lastSimulation);
   });
 
   document.getElementById("btnSaveSessionHeader").addEventListener("click", () => {
-    saveCurrentSession(simulate(state));
+    saveCurrentSession(lastSimulation);
   });
   document.getElementById("btnSaveSessionCard").addEventListener("click", () => {
-    saveCurrentSession(simulate(state));
+    saveCurrentSession(lastSimulation);
   });
   document.getElementById("btnClearAllSessions").addEventListener("click", () => {
     clearAllSessions();
   });
   document.getElementById("btnSaveSessionFile").addEventListener("click", () => {
-    saveSessionToFilesystem(simulate(state));
+    saveSessionToFilesystem(lastSimulation);
   });
   document.getElementById("btnRestoreSessionFile").addEventListener("click", () => {
     restoreSessionFromFilesystem();
@@ -990,8 +943,14 @@ function bindEvents() {
     resetEverythingToDefaults("All fields, ROI resets, and overrides cleared.");
   });
 
+  document.getElementById("btnCalculate").addEventListener("click", calculateAndRender);
+
   document.getElementById("btnExportCsv").addEventListener("click", () => {
-    const sim = simulate(state);
+    if (!lastSimulation || inputsDirty) {
+      setSessionStatus("Please click Calculate before exporting the ledger.", true);
+      return;
+    }
+    const sim = lastSimulation;
     const headers = ["Month","Active ROI (%)","Opening Principal","Opening Accrued Interest","EMI Paid","Current Month Interest Accrued","Interest Paid From EMI","Closing Accrued Interest","Principal Amortized","OD Deposit","OD Balance","Action","Closing Principal"];
     const lines = [headers.join(",")];
     sim.rows.forEach(r => {
