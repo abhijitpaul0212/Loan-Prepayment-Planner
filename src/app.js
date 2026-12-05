@@ -19,6 +19,7 @@ let nextResetId = 1;
 let lastSimulation = null;
 let lastCalculatedState = null;
 let inputsDirty = true;
+const isNonOd = () => state.facilityType === "NON_OD";
 
 function formatTimestamp(dateObj = new Date()) {
   return dateObj.toLocaleString("en-IN", {
@@ -512,9 +513,9 @@ function renderKpis(sim) {
       cls: ""
     },
     {
-      label: "Final OD Balance",
+      label: isNonOd() ? "Final Savings Balance" : "Final OD Balance",
       val: fmtINR(sim.finalOdBalance),
-      sub: `Loan balance: ${fmtINR(sim.finalPrin)}`,
+      sub: isNonOd() ? `Loan balance: ${fmtINR(sim.finalPrin)} • Reserve retained` : `Loan balance: ${fmtINR(sim.finalPrin)}`,
       cls: (hasLoan && sim.finalPrin === 0) ? "good" : ""
     }
   ];
@@ -560,6 +561,10 @@ function renderChart(sim) {
   const svg = document.getElementById("chartSvg");
   const box = document.getElementById("trancheSummaryBox");
   const rows = sim.rows;
+  const nonOd = isNonOd();
+  document.getElementById("trajectoryTitle").textContent = nonOd ? "Remaining Loan Principal & Accumulated Savings Trajectory" : "Remaining Loan Principal & OD Balance Trajectory";
+  document.getElementById("savingsLegendLabel").textContent = nonOd ? "Accumulated Savings" : "OD Balance";
+  document.getElementById("ledgerTitle").textContent = nonOd ? "Month-by-Month Amortization & Savings Ledger" : "Month-by-Month Amortization & OD Ledger";
   if (!rows.length) {
     svg.innerHTML = `<text x="410" y="150" text-anchor="middle" font-size="13" fill="#64748b">Enter Loan Principal, Tenure (Years), and Initial Annual ROI (%) to generate trajectory.</text>`;
     box.innerHTML = `Enter loan details on the left to calculate amortization, interest savings, and tranche sweeps.`;
@@ -609,14 +614,16 @@ function renderChart(sim) {
 
   const glimpseHtml = buildLoanGlimpseHtml(sim);
   if (sim.trancheEvents.length) {
+    const heading = nonOd ? "Planned Principal Prepayments" : "Tranche Sweeps";
     box.innerHTML = glimpseHtml +
-      `<div><strong>Tranche Sweeps (${sim.trancheCount}, Total ${fmtLakhs(sim.totalTrancheSwept)}):</strong> ` +
+      `<div><strong>${heading} (${sim.trancheCount}, Total ${fmtLakhs(sim.totalTrancheSwept)}):</strong> ` +
       sim.trancheEvents.map(ev =>
-        `Tranche #${ev.trancheNo} at <b>${ev.label}</b> (${fmtLakhs(ev.sweptAmt)} swept → New Prin. ${fmtINR(ev.newPrin)}, New EMI ${fmtINR(ev.newEmi)})`
+        `${nonOd ? "Prepayment" : "Tranche"} #${ev.trancheNo} at <b>${ev.label}</b> (${fmtLakhs(ev.sweptAmt)} ${nonOd ? "applied" : "swept"} → New Prin. ${fmtINR(ev.newPrin)}, New EMI ${fmtINR(ev.newEmi)})`
       ).join(" • ") + `</div>`;
   } else {
-    box.innerHTML = glimpseHtml +
-      `<div>No tranche sweeps triggered under current threshold/buffer settings. Adjust <b>Tranche Sweep Size</b>, <b>Min OD Buffer</b>, or <b>Monthly OD Deposit</b>.</div>`;
+    box.innerHTML = glimpseHtml + (nonOd
+      ? `<div>No planned prepayment was triggered. Review the savings target and periodic interval.</div>`
+      : `<div>No tranche sweeps triggered under current threshold/buffer settings. Adjust <b>Tranche Sweep Size</b>, <b>Min OD Buffer</b>, or <b>Monthly OD Deposit</b>.</div>`);
   }
 }
 
@@ -641,7 +648,8 @@ function renderLedger(sim) {
 
   tbody.innerHTML = filtered.map(r => {
     const cls = r.isTrancheRow ? "tranche-row" : (r.isResetRow ? "reset-row" : "");
-    const hasOverride = Object.prototype.hasOwnProperty.call(state.overrides, r.monthIndex);
+    const overrideMap = isNonOd() ? (state.savingsOverrides || {}) : (state.overrides || {});
+    const hasOverride = Object.prototype.hasOwnProperty.call(overrideMap, r.monthIndex);
     return `
       <tr class="${cls}">
         <td>${r.label}</td>
@@ -654,8 +662,8 @@ function renderLedger(sim) {
         <td>${fmtINR(r.closingAccruedInterest)}</td>
         <td>${fmtINR(r.prinAmortized)}</td>
         <td>
-          <div>+${fmtINR(r.deposit)} <input type="number" class="override-input" data-m="${r.monthIndex}" value="${hasOverride ? state.overrides[r.monthIndex] : ""}" placeholder="Auto" autocomplete="off" title="Override OD deposit for month #${r.monthIndex}" /></div>
-          <div class="hint">Bal: ${fmtINR(r.odBalance)}</div>
+          <div>+${fmtINR(r.deposit)} <input type="number" class="override-input" data-m="${r.monthIndex}" value="${hasOverride ? overrideMap[r.monthIndex] : ""}" placeholder="Auto" autocomplete="off" title="Override ${isNonOd() ? "planned savings" : "OD deposit"} for month #${r.monthIndex}" /></div>
+          <div class="hint">${isNonOd() ? "Savings" : "OD"} Bal: ${fmtINR(r.odBalance)}</div>
         </td>
         <td>${r.actionText}</td>
         <td><strong>${fmtINR(r.closingPrin)}</strong></td>
@@ -667,10 +675,11 @@ function renderLedger(sim) {
     inp.addEventListener("change", e => {
       const m = Number(e.target.dataset.m);
       const val = e.target.value.trim();
+      const overrideMap = isNonOd() ? state.savingsOverrides : state.overrides;
       if (val === "") {
-        delete state.overrides[m];
+        delete overrideMap[m];
       } else {
-        state.overrides[m] = Math.max(0, Number(val) || 0);
+        overrideMap[m] = Math.max(0, Number(val) || 0);
       }
       refreshAll(false);
     });
@@ -730,6 +739,16 @@ function renderResetEvents() {
 }
 
 function syncInputsFromState() {
+  document.getElementById("facilityType").value = state.facilityType || "OD";
+  document.getElementById("initialSavings").value = state.initialSavings ?? "";
+  document.getElementById("monthlySavings").value = state.monthlySavings ?? "";
+  document.getElementById("savingsStartMonth").value = state.savingsStartMonth ?? 1;
+  document.getElementById("savingsVariance").value = state.savingsVariance ?? "";
+  document.getElementById("prepaymentTarget").value = state.prepaymentTarget ?? "";
+  document.getElementById("prepaymentIntervalMonths").value = state.prepaymentIntervalMonths ?? "";
+  document.getElementById("savingsReserve").value = state.savingsReserve ?? "";
+  document.getElementById("maxPrepayments").value = state.maxPrepayments ?? 0;
+  document.getElementById("restructureModeNonOd").value = state.restructureMode || "reduce_emi";
   document.getElementById("principal").value = state.principal;
   document.getElementById("tenureYears").value = state.tenureYears;
   document.getElementById("startYear").value = state.startYear;
@@ -751,6 +770,9 @@ function syncInputsFromState() {
   document.getElementById("maxTranches").value = state.maxTranches;
   document.getElementById("restructureMode").value = state.restructureMode;
   document.getElementById("autoFullPayoff").checked = Boolean(state.autoFullPayoff);
+  document.getElementById("odControlsCard").hidden = isNonOd();
+  document.getElementById("nonOdControlsCard").hidden = !isNonOd();
+  document.body.classList.toggle("facility-non-od", isNonOd());
   document.getElementById("ledgerFilter").value = "all";
   const labelInput = document.getElementById("sessionLabelInput");
   if (labelInput) labelInput.value = "";
@@ -857,7 +879,8 @@ function bindEvents() {
     "adhocDrag",
     "trancheSize",
     "minOdBuffer",
-    "maxTranches"
+    "maxTranches", "initialSavings", "monthlySavings", "savingsStartMonth", "savingsVariance",
+    "prepaymentTarget", "prepaymentIntervalMonths", "savingsReserve", "maxPrepayments"
   ];
 
   numericKeys.forEach(key => {
@@ -879,6 +902,17 @@ function bindEvents() {
     if (!state.autoCalcEmi && state.customEmi === "") {
       emiInputFocus();
     }
+    refreshAll(false);
+  });
+  document.getElementById("facilityType").addEventListener("change", e => {
+    state.facilityType = e.target.value;
+    lastSimulation = null;
+    lastCalculatedState = null;
+    syncInputsFromState();
+    refreshAll(true);
+  });
+  document.getElementById("restructureModeNonOd").addEventListener("change", e => {
+    state.restructureMode = e.target.value;
     refreshAll(false);
   });
   document.getElementById("initialOdAccountingMode").addEventListener("change", e => {
@@ -962,7 +996,8 @@ function bindEvents() {
       return;
     }
     const sim = lastSimulation;
-    const headers = ["Month","Active ROI (%)","Opening Principal","Opening Accrued Interest","EMI Paid","Current Month Interest Accrued","Interest Paid From EMI","Closing Accrued Interest","Principal Amortized","OD Deposit","OD Balance","Action","Closing Principal"];
+    const nonOd = isNonOd();
+    const headers = ["Month","Active ROI (%)","Opening Principal","Opening Accrued Interest","EMI Paid","Current Month Interest Accrued","Interest Paid From EMI","Closing Accrued Interest","Principal Amortized",nonOd ? "Planned Savings" : "OD Deposit",nonOd ? "Accumulated Savings" : "OD Balance",nonOd ? "Prepayment / Restructure" : "Action","Closing Principal"];
     const lines = [headers.join(",")];
     sim.rows.forEach(r => {
       const vals = [
@@ -986,7 +1021,7 @@ function bindEvents() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "od_prepayment_ledger.csv";
+    a.download = isNonOd() ? "non_od_prepayment_ledger.csv" : "od_prepayment_ledger.csv";
     a.click();
     URL.revokeObjectURL(url);
   });
