@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createFreshDefaultState } from "../src/state.js";
-import { calcEmi, fmtLakhs, simulate } from "../src/core/loan-engine.js";
+import { calcEmi, elapsedMonthsFromPaymentPeriods, formatElapsedYM, fmtLakhs, simulate } from "../src/core/loan-engine.js";
 
 test("fresh state has no sample scenario", () => {
   const state = createFreshDefaultState();
@@ -11,6 +11,17 @@ test("fresh state has no sample scenario", () => {
   assert.equal(state.emiDay, "");
   assert.equal(state.roiResets.length, 0);
   assert.deepEqual(state.overrides, {});
+});
+
+
+test("payment periods are displayed as elapsed calendar duration, not inclusive month counts", () => {
+  assert.equal(elapsedMonthsFromPaymentPeriods(2028, 1, 325), 324);
+  assert.equal(formatElapsedYM(elapsedMonthsFromPaymentPeriods(2028, 1, 325)), "27y 0m");
+  assert.equal(elapsedMonthsFromPaymentPeriods(2028, 1, 324), 323);
+  assert.equal(formatElapsedYM(elapsedMonthsFromPaymentPeriods(2028, 1, 324)), "26y 11m");
+  assert.equal(elapsedMonthsFromPaymentPeriods(2028, 12, 12), 11);
+  assert.equal(formatElapsedYM(elapsedMonthsFromPaymentPeriods(2028, 12, 12)), "0y 11m");
+  assert.equal(elapsedMonthsFromPaymentPeriods(2028, 1, 0), 0);
 });
 
 test("EMI calculation returns a positive amount for a valid loan", () => {
@@ -1006,7 +1017,10 @@ test("NON_OD agreed 27-year savings scenario pays off by the first extended mont
   assert.equal(result.trancheCount, 4);
   assert.ok(result.finalPrin <= 1e-6, `remaining principal: ${result.finalPrin}; payoff: ${result.payoffMonthYear}; tranches: ${JSON.stringify(result.trancheEvents.map(event => ({ month: event.month, sweptAmt: event.sweptAmt, newPrin: event.newPrin, newEmi: event.newEmi, nextEmiAdjustment: event.nextEmiAdjustment })))}`);
   assert.ok(result.payoffMonths > 0);
-  assert.ok(result.payoffMonths <= 325, `expected payoff by month 325, got ${result.payoffMonths}`);
+  assert.equal(result.payoffMonths, 325, `expected payoff in payment period 325, got ${result.payoffMonths}`);
+  assert.equal(result.payoffElapsedMonths, 324);
+  assert.equal(result.basePayoffElapsedMonths, elapsedMonthsFromPaymentPeriods(2028, 1, result.basePayoffMonths));
+  assert.equal(result.monthsSaved, Math.max(0, result.basePayoffElapsedMonths - result.payoffElapsedMonths));
   assert.equal(result.finalEmi, 0);
   assert.ok(result.finalOdBalance >= 200_000);
 });
