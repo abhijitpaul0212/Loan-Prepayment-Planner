@@ -27,6 +27,17 @@
 
   <div class="grid-main">
     <div class="left-col">
+      <div class="card facility-selector-card">
+        <h2>Loan Facility Type</h2>
+        <div class="field">
+          <label for="facilityType"><span>Choose your loan facility</span></label>
+          <select id="facilityType" autocomplete="off">
+            <option value="OD">OD Home Loan</option>
+            <option value="NON_OD">Non-OD Home Loan</option>
+          </select>
+          <div class="hint">The inputs and results adapt to the selected facility. Your other mode's draft inputs are retained when switching.</div>
+        </div>
+      </div>
       <div class="card">
         <h2>1. Loan &amp; Tenure Setup</h2>
         <div class="field">
@@ -155,6 +166,56 @@
         </div>
       </div>
 
+      <div class="card" id="nonOdControlsCard" hidden>
+        <h2>3. Planned Savings &amp; Principal Prepayments</h2>
+        <div class="field">
+          <label><span>Initial Savings Available (₹)</span></label>
+          <input type="number" id="initialSavings" min="0" step="10000" placeholder="0" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label><span>Monthly Planned Savings (₹)</span></label>
+          <input type="number" id="monthlySavings" min="0" step="1000" placeholder="e.g. 25000" autocomplete="off" />
+        </div>
+        <div class="row-2">
+          <div class="field">
+            <label><span>Savings Start Month #</span></label>
+            <input type="number" id="savingsStartMonth" min="1" step="1" placeholder="1" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label><span>Monthly Savings Variation (±₹)</span></label>
+            <input type="number" id="savingsVariance" min="0" step="1000" placeholder="0" autocomplete="off" />
+          </div>
+        </div>
+        <div class="field">
+          <label><span>Prepayment Target (₹)</span></label>
+          <input type="number" id="prepaymentTarget" min="0" step="10000" placeholder="e.g. 150000" autocomplete="off" />
+          <div class="hint">A prepayment is triggered when accumulated savings reach this target or the periodic interval is due, whichever occurs first. Enter 0 to disable the target trigger.</div>
+        </div>
+        <div class="row-2">
+          <div class="field">
+            <label><span>Periodic Prepayment Interval (Months)</span></label>
+            <input type="number" id="prepaymentIntervalMonths" min="0" step="1" placeholder="e.g. 6 (0 = disabled)" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label><span>Savings Reserve to Retain (₹)</span></label>
+            <input type="number" id="savingsReserve" min="0" step="10000" placeholder="0" autocomplete="off" />
+          </div>
+        </div>
+        <div class="field">
+          <label><span>Maximum Planned Prepayments (0 = Unlimited)</span></label>
+          <input type="number" id="maxPrepayments" min="0" step="1" placeholder="0" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label><span>After Principal Prepayment</span></label>
+          <select id="restructureModeNonOd" autocomplete="off">
+            <option value="reduce_emi">Reduce EMI (Keep Remaining Tenure)</option>
+            <option value="reduce_tenure">Keep EMI &amp; Reduce Tenure</option>
+          </select>
+        </div>
+        <div class="hint">Savings are separate from the loan and do not reduce interest before a prepayment. Prepayments are simulated at month-end after that month's EMI and interest. If target and interval are due together, only one prepayment occurs. Savings above the reserve remain available for future cycles; eligible savings can close the loan while retaining the reserve.</div>
+        <div id="savingsOverridesNote" class="hint">Month-specific savings overrides can be entered in the savings ledger after calculation.</div>
+      </div>
+
       <div class="card" style="margin-bottom:0;">
         <h2>
           <span>4. Saved Sessions &amp; File Backup</span>
@@ -177,14 +238,14 @@
 
     <div class="right-col">
       <div class="card">
-        <h2>Remaining Loan Principal &amp; OD Balance Trajectory</h2>
+        <h2 id="trajectoryTitle">Remaining Loan Principal &amp; OD Balance Trajectory</h2>
         <div class="chart-wrap">
           <svg id="chartSvg" viewBox="0 0 820 300"></svg>
         </div>
         <div class="legend">
           <span><i class="swatch" style="background:#94a3b8"></i>Baseline Loan (No Extra/Tranche)</span>
           <span><i class="swatch" style="background:#1d4ed8"></i>Closing Loan Principal</span>
-          <span><i class="swatch" style="background:#0f766e"></i>OD Balance</span>
+          <span><i class="swatch" style="background:#0f766e"></i><span id="savingsLegendLabel">OD Balance</span></span>
           <span><i class="swatch" style="background:#b45309"></i>Tranche Sweep Milestone</span>
         </div>
         <div id="trancheSummaryBox" class="note-box"></div>
@@ -192,7 +253,7 @@
 
       <div class="card ledger-card">
         <div class="ledger-controls">
-          <h2 style="margin:0;">Month-by-Month Amortization &amp; OD Ledger</h2>
+          <h2 id="ledgerTitle" style="margin:0;">Month-by-Month Amortization &amp; OD Ledger</h2>
           <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
             <select id="ledgerFilter" autocomplete="off" style="padding:5px 8px; border-radius:7px; border:1px solid #cbd5e1; font-size:0.8rem;">
               <option value="all">All Months</option>
