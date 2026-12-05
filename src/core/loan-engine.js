@@ -328,6 +328,7 @@ export function simulate(state) {
 
     // Preserve the baseline principal series used by the existing comparison chart.
     if (rows[m - 1]) rows[m - 1].baseClosingPrin = basePrin;
+    if (basePrin <= 0) basePayoffMonths = m;
   }
 
   const payoffMonthRow = rows.find(row => row.closingPrin <= 0);
@@ -353,6 +354,7 @@ export function simulate(state) {
     baseTotalInterest,
     interestSaved,
     payoffMonths,
+    basePayoffMonths,
     payoffMonthYear,
     monthsSaved
   };
