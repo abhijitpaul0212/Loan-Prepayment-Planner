@@ -192,8 +192,13 @@ async function runScenario(page, scenario, testInfo) {
   await expect(page.locator("#ledgerBody tr")).not.toHaveCount(0);
 
   // Apply explicit month-level overrides through the same controls a borrower uses.
-  await applyOverrides(page, scenario.overrides);
-  await page.locator("#btnCalculate").click();
+  // Recalculate only when overrides changed the inputs. With no overrides, the
+  // first calculation is already current and the app correctly disables Calculate.
+  if (Object.keys(scenario.overrides).length > 0) {
+    await applyOverrides(page, scenario.overrides);
+    await expect(page.locator("#btnCalculate")).toBeEnabled();
+    await page.locator("#btnCalculate").click();
+  }
 
   const kpis = await page.locator("#kpiRow .kpi").allInnerTexts();
   expect(kpis).toHaveLength(4);
