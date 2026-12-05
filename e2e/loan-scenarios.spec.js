@@ -189,8 +189,8 @@ async function runScenario(page, scenario, testInfo) {
   expect(visibleRows).toBeGreaterThan(0);
   expect(headers).toHaveLength(12);
   expect(ledgerTitle).toContain("Amortization");
-  expect(summary).toContain("₹1,35,00,000");
   expect(loanSummary).toContain("Loan Amt:");
+  expect(loanSummary).toContain("₹1,35,00,000");
 
   const downloadPromise = page.waitForEvent("download");
   await page.locator("#btnExportCsv").click();
