@@ -3,7 +3,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 const COMMON = {
-  principal: "135000000",
+  principal: "13500000",
   tenureYears: "27",
   startYear: "2028",
   startMonth: "1",
@@ -24,7 +24,7 @@ const scenarios = [
     },
     resets: [{ month: 7, rate: "9.00" }, { month: 19, rate: "8.25" }, { month: 31, rate: "8.75" }],
     overrides: { 12: "200000", 24: "0", 36: "150000", 48: "75000" },
-    expectedOpeningPrincipal: 135000000,
+    expectedOpeningPrincipal: 13500000,
     expectedFacilityLabel: "Final OD Balance",
     requireEvent: false
   },
@@ -57,7 +57,7 @@ const scenarios = [
     },
     resets: [{ month: 7, rate: "9.25" }, { month: 19, rate: "8.50" }, { month: 31, rate: "8.00" }],
     overrides: { 6: "100000", 12: "0", 24: "200000" },
-    expectedOpeningPrincipal: 125000000,
+    expectedOpeningPrincipal: 12500000,
     expectedFacilityLabel: "Final OD Balance",
     requireEvent: false
   },
@@ -115,7 +115,7 @@ const scenarios = [
     title: "Non-OD edge — Target and periodic triggers coincide in one month",
     facility: "NON_OD",
     values: {
-      initialSavings: "13000000", monthlySavings: "1000000", savingsStartMonth: "1",
+      initialSavings: "1300000", monthlySavings: "100000", savingsStartMonth: "1",
       savingsVariance: "0", prepaymentTarget: "25000000",
       prepaymentIntervalMonths: "12", savingsReserve: "5000000",
       maxPrepayments: "1", restructureModeNonOd: "reduce_tenure", autoCalcEmi: true
