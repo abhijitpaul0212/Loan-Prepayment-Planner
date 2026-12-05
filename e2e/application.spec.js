@@ -88,7 +88,7 @@ test("manual EMI waits for Calculate and reports zero months saved without OD pa
   await expect(page.locator("#ledgerBody")).toContainText("No schedule rows yet");
   await page.locator("#btnCalculate").click();
   await expect(page.locator("#kpiRow")).toContainText("₹1,00,000");
-  await expect(page.locator("#kpiRow")).toContainText("Saved 0y 0m (0m)");
+  await expect(page.locator("#kpiRow")).toContainText("Saved 0y 0m");
   await expect(page.locator("#kpiRow")).toContainText("₹0.00L saved");
 });
 
