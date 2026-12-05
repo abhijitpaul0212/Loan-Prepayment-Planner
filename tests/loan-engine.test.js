@@ -753,3 +753,149 @@ test("Non-OD periodic trigger sweeps available savings and preserves reserve aft
   assert.ok(result.finalOdBalance >= 10_000);
   assert.ok(Math.abs(result.finalOdBalance - 13_333.333333) < 1);
 });
+
+
+// Focused Non-OD regression matrix: trigger policies, savings inputs, limits,
+// restructuring, rate changes, payoff boundaries, and retained savings.
+function nonOdState(overrides = {}) {
+  const state = createFreshDefaultState();
+  return Object.assign(state, {
+    facilityType: "NON_OD", principal: 1_000_000, tenureYears: 5,
+    startYear: 2028, startMonth: 1, initialRate: 0,
+    autoCalcEmi: true, initialSavings: 0, monthlySavings: 0,
+    savingsStartMonth: 1, savingsVariance: 0, prepaymentTarget: 0,
+    prepaymentIntervalMonths: 0, savingsReserve: 0, maxPrepayments: 0,
+    restructureMode: "reduce_emi", roiResetMode: "keep_emi_adjust_tenure",
+    emiDay: 5, savingsOverrides: {}, roiResets: [],
+    ...overrides
+  });
+}
+
+test("Non-OD target-only trigger sweeps at month-end and leaves the reserve untouched", () => {
+  const result = simulate(nonOdState({
+    principal: 500_000, tenureYears: 2, initialSavings: 20_000,
+    monthlySavings: 30_000, prepaymentTarget: 50_000,
+    savingsReserve: 10_000
+  }));
+  assert.equal(result.trancheEvents.length, 1);
+  assert.equal(result.trancheEvents[0].month, 1);
+  assert.equal(result.trancheEvents[0].sweptAmt, 40_000);
+  assert.equal(result.trancheEvents[0].odAfter, 10_000);
+});
+
+test("Non-OD interval-only trigger sweeps even when target is disabled", () => {
+  const result = simulate(nonOdState({
+    principal: 500_000, tenureYears: 2, monthlySavings: 20_000,
+    prepaymentTarget: 0, prepaymentIntervalMonths: 2,
+    savingsReserve: 5_000
+  }));
+  assert.equal(result.trancheEvents.length, 1);
+  assert.equal(result.trancheEvents[0].month, 2);
+  assert.equal(result.trancheEvents[0].sweptAmt, 35_000);
+  assert.equal(result.trancheEvents[0].odAfter, 5_000);
+});
+
+test("Non-OD target and interval due together produce one sweep and later target cycles repeat", () => {
+  const result = simulate(nonOdState({
+    principal: 900_000, tenureYears: 5, monthlySavings: 50_000,
+    prepaymentTarget: 100_000, prepaymentIntervalMonths: 2,
+    savingsReserve: 0
+  }));
+  assert.deepEqual(result.trancheEvents.slice(0, 3).map(e => e.month), [2, 4, 6]);
+  assert.equal(result.trancheEvents.length, 5);
+  assert.equal(new Set(result.trancheEvents.map(e => e.month)).size, result.trancheEvents.length);
+});
+
+test("Non-OD savings overrides, explicit zero, variable savings and start month are respected", () => {
+  const result = simulate(nonOdState({
+    principal: 5_000_000, tenureYears: 2, monthlySavings: 10_000,
+    savingsVariance: 5_000, savingsStartMonth: 3,
+    prepaymentIntervalMonths: 1, savingsReserve: 99_000_000,
+    savingsOverrides: { 3: 123_456, 4: 0 }
+  }));
+  assert.equal(result.rows[0].deposit, 0);
+  assert.equal(result.rows[1].deposit, 0);
+  assert.equal(result.rows[2].deposit, 123_456);
+  assert.equal(result.rows[3].deposit, 0);
+  assert.notEqual(result.rows[4].deposit, result.rows[5].deposit);
+  assert.equal(result.totalOdDeposited, 123_456 + result.rows.slice(4).reduce((s, r) => s + r.deposit, 0));
+});
+
+test("Non-OD maximum prepayment count caps repeated sweeps while preserving reserve", () => {
+  const result = simulate(nonOdState({
+    principal: 2_000_000, tenureYears: 5, monthlySavings: 50_000,
+    prepaymentTarget: 50_000, savingsReserve: 20_000,
+    maxPrepayments: 2
+  }));
+  assert.equal(result.trancheEvents.length, 2);
+  assert.equal(result.trancheCount, 2);
+  assert.ok(result.finalOdBalance >= 20_000);
+  assert.ok(result.rows.slice(2).every(row => row.odBalance >= 20_000));
+});
+
+test("Non-OD restructuring supports both reduced EMI and reduced tenure", () => {
+  const base = nonOdState({
+    principal: 2_000_000, tenureYears: 10, initialRate: 8,
+    monthlySavings: 300_000, prepaymentTarget: 300_000,
+    prepaymentIntervalMonths: 0, savingsReserve: 0
+  });
+  const reduceEmi = simulate({ ...base, restructureMode: "reduce_emi" });
+  const reduceTenure = simulate({ ...base, restructureMode: "reduce_tenure" });
+  assert.equal(reduceEmi.rows[0].closingPrin, reduceTenure.rows[0].closingPrin);
+  assert.ok(reduceEmi.rows[0].isTrancheRow);
+  assert.ok(reduceEmi.rows[0].actionText.includes("EMI"));
+  assert.ok(reduceEmi.rows[0].emiPaid > 0);
+  assert.equal(reduceTenure.finalEmi, reduceTenure.initialEmi);
+  assert.ok(reduceEmi.finalEmi < reduceTenure.finalEmi);
+  assert.ok(reduceTenure.payoffMonths <= reduceEmi.payoffMonths);
+});
+
+test("Non-OD ROI resets apply with manual EMI and preserve the selected reset EMI policy", () => {
+  const base = nonOdState({
+    principal: 2_000_000, tenureYears: 5, initialRate: 8,
+    autoCalcEmi: false, customEmi: 45_000,
+    monthlySavings: 100_000, prepaymentTarget: 100_000,
+    roiResets: [{ id: 1, monthIndex: 3, newRate: 11, note: "repricing" }]
+  });
+  const keep = simulate({ ...base, roiResetMode: "keep_emi_adjust_tenure" });
+  const recalc = simulate({ ...base, roiResetMode: "recalc_emi" });
+  assert.equal(keep.initialEmi, 45_000);
+  assert.equal(recalc.initialEmi, 45_000);
+  assert.equal(keep.rows[2].rate, 11);
+  assert.equal(recalc.rows[2].rate, 11);
+  assert.ok(recalc.rows[2].emiPaid > 0);
+  assert.ok(recalc.finalEmi > keep.finalEmi);
+});
+
+test("Non-OD payoff retains savings reserve and stops all later planned deposits", () => {
+  const result = simulate(nonOdState({
+    principal: 100_000, tenureYears: 1, initialSavings: 75_000,
+    monthlySavings: 40_000, prepaymentTarget: 0,
+    prepaymentIntervalMonths: 0, savingsReserve: 25_000,
+    autoCalcEmi: false, customEmi: 200_000
+  }));
+  assert.equal(result.finalPrin, 0);
+  assert.equal(result.rows.length, 1);
+  assert.equal(result.rows[0].deposit, 0);
+  assert.equal(result.finalOdBalance, 75_000);
+  assert.equal(result.totalOdDeposited, 75_000);
+});
+
+test("Non-OD mode ignores OD-only inputs and leaves OD simulation calculations independent", () => {
+  const state = nonOdState({
+    principal: 1_500_000, tenureYears: 4, initialRate: 9,
+    initialSavings: 200_000, monthlySavings: 25_000,
+    prepaymentTarget: 100_000, savingsReserve: 10_000,
+    initialOdBalance: 900_000, baseOdDeposit: 800_000,
+    trancheSize: 50_000, odOffsetMode: "offset_interest"
+  });
+  const nonOd = simulate(state);
+  const nonOdWithDifferentOdInputs = simulate({
+    ...state, initialOdBalance: 0, baseOdDeposit: 0, trancheSize: 0,
+    odOffsetMode: "separate_pool"
+  });
+  assert.equal(nonOd.totalInterest, nonOdWithDifferentOdInputs.totalInterest);
+  assert.equal(nonOd.finalPrin, nonOdWithDifferentOdInputs.finalPrin);
+  const od = simulate({ ...state, facilityType: "OD", initialOdBalance: 0, baseOdDeposit: 0, trancheSize: 0 });
+  assert.notEqual(nonOd.finalOdBalance, od.finalOdBalance);
+});
