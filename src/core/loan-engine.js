@@ -113,6 +113,7 @@ function simulateNonOd(state) {
       payoffMonthYear: "—", monthsSaved: 0, basePayoffMonths: tenureMonths
     };
   }
+  const maxSimulationMonths = tenureMonths + 120;
   const computedBaseEmi = calcEmi(initPrin, initRate, tenureMonths);
   const initialEmi = state.autoCalcEmi
     ? computedBaseEmi
@@ -137,6 +138,11 @@ function simulateNonOd(state) {
   const startMonthIndex = enteredMonth >= 1 && enteredMonth <= 12 ? enteredMonth - 1 : 0;
   let activeRate = initRate;
   let accruedInterest = 0;
+  // Interest accrued since the most recent EMI is tracked separately so a month-end
+  // prepayment can adjust only the next EMI for interest incurred on principal that
+  // the prepayment has just removed. This is deliberately local to NON_OD.
+  let interestSinceLastEmi = 0;
+  let pendingEmiAdjustment = 0;
   let totalInterest = 0;
   let totalSavingsDeposited = initialSavings;
   let prepaymentCount = 0;
@@ -146,9 +152,11 @@ function simulateNonOd(state) {
   let basePrin = initPrin;
   let baseAccrued = 0;
   let baseTotalInterest = 0;
-  let basePayoffMonths = tenureMonths;
+  let basePayoffMonths = maxSimulationMonths;
 
-  for (let m = 1; m <= tenureMonths && prin > 0; m++) {
+  // Continue beyond the contractual horizon to capture the actual payoff month
+  // when daily accrual or a final partial payment leaves a small residual.
+  for (let m = 1; m <= maxSimulationMonths && prin > 0; m++) {
     const date = new Date(Date.UTC(startYear, startMonthIndex + m - 1, 1));
     const year = date.getUTCFullYear();
     const monthIndex = date.getUTCMonth();
@@ -157,7 +165,7 @@ function simulateNonOd(state) {
     const dailyDenominator = daysInYear(year);
     const openingPrin = prin;
     const openingAccruedInterest = accruedInterest;
-    let monthInterest = 0, monthInterestPaid = 0, monthEmiPaid = 0, principalAmortized = 0;
+    let monthInterest = 0, monthInterestPaid = 0, monthEmiPaid = 0, principalAmortized = 0, monthEmiAdjustment = 0;
     let resetApplied = null;
     if (resetMap.has(m)) {
       const ev = resetMap.get(m);
@@ -169,18 +177,26 @@ function simulateNonOd(state) {
       if (prin > 0) {
         const interest = prin * (activeRate / 100) / dailyDenominator;
         accruedInterest += interest;
+        interestSinceLastEmi += interest;
         monthInterest += interest;
         totalInterest += interest;
       }
       if (prin > 0 && day === emiDay) {
-        const payment = applyEmi({ principal: prin, accruedInterest, activeEmi, roiResetMode: state.roiResetMode });
-        activeEmi = payment.activeEmi;
+        const scheduledEmi = activeEmi + pendingEmiAdjustment;
+        monthEmiAdjustment = pendingEmiAdjustment;
+        const payment = applyEmi({ principal: prin, accruedInterest, activeEmi: scheduledEmi, roiResetMode: state.roiResetMode });
+        // A timing adjustment is one-off: it clears the excess interest created
+        // because the prepayment happened after the last EMI, not a permanent EMI step-up.
+        if (payment.activeEmi !== scheduledEmi) activeEmi = Math.max(0, payment.activeEmi - pendingEmiAdjustment);
+        pendingEmiAdjustment = 0;
+        interestSinceLastEmi = 0;
         accruedInterest = payment.accruedInterest;
         monthInterestPaid += payment.interestPaid;
         monthEmiPaid += payment.emiPaid;
         principalAmortized += payment.principalPaid;
         prin = Math.max(0, prin - payment.principalPaid);
         if (prin < 1e-8) prin = 0;
+        if (prin === 0) activeEmi = 0;
       }
     }
 
@@ -208,6 +224,14 @@ function simulateNonOd(state) {
     if (prin > 0 && eligibleSavings > 0 && triggerDue && (maxPrepayments === 0 || prepaymentCount < maxPrepayments)) {
       const principalBefore = prin;
       const prepaid = Math.min(prin, eligibleSavings);
+      // The new EMI is based on the reduced principal, but accrued interest since
+      // the previous EMI still reflects the pre-sweep principal. Add only that
+      // avoidable-interest delta to the next payment; do not capitalize it or
+      // permanently increase the restructured EMI.
+      const nextEmiAdjustment = state.restructureMode === "reduce_emi" && principalBefore > 0
+        ? Math.max(0, interestSinceLastEmi * (prepaid / principalBefore))
+        : 0;
+      pendingEmiAdjustment += nextEmiAdjustment;
       prin = Math.max(0, prin - prepaid);
       savings = Math.max(reserve, savings - prepaid);
       prepaymentCount += 1;
@@ -217,7 +241,7 @@ function simulateNonOd(state) {
       else if (state.restructureMode === "reduce_emi") activeEmi = calcEmi(prin, activeRate, Math.max(1, tenureMonths - m));
       const eventLabel = `${monthLabel(m, state.startYear, state.startMonth)} #${m}`;
       actionText = `Prepayment #${prepaymentCount} ${fmtLakhs(prepaid)} applied → New Principal ${fmtINR(prin)}${prin > 0 ? `, EMI ${fmtINR(activeEmi)}` : " • Loan Cleared"}`;
-      events.push({ month: m, label: eventLabel, trancheNo: prepaymentCount, sweptAmt: prepaid, newPrin: prin, newEmi: activeEmi, odAfter: savings, principalBefore });
+      events.push({ month: m, label: eventLabel, trancheNo: prepaymentCount, sweptAmt: prepaid, newPrin: prin, newEmi: activeEmi, nextEmiAdjustment, odAfter: savings, principalBefore });
     } else if (prin > 0 && eligibleSavings >= prin && (maxPrepayments === 0 || prepaymentCount < maxPrepayments)) {
       // The savings reserve is protected; any eligible excess can close the loan.
       const principalBefore = prin;
@@ -240,11 +264,12 @@ function simulateNonOd(state) {
       closingAccruedInterest: accruedInterest, prinAmortized: principalAmortized,
       deposit: monthSavings, odBalance: savings, actionText, closingPrin: prin,
       baseClosingPrin: basePrin, isTrancheRow, isResetRow: Boolean(resetApplied),
-      depositDay: null, emiDay, daysInMonth: monthLength
+      depositDay: null, emiDay, daysInMonth: monthLength,
+      emiAdjustment: monthEmiAdjustment
     });
   }
 
-  for (let m = 1; m <= tenureMonths && basePrin > 0; m++) {
+  for (let m = 1; m <= maxSimulationMonths && basePrin > 0; m++) {
     const date = new Date(Date.UTC(startYear, startMonthIndex + m - 1, 1));
     const year = date.getUTCFullYear();
     const monthLength = daysInMonth(year, date.getUTCMonth());
@@ -265,15 +290,15 @@ function simulateNonOd(state) {
     if (basePrin <= 0) basePayoffMonths = m;
   }
   const payoffRow = rows.find(row => row.closingPrin <= 0);
-  const payoffMonths = payoffRow ? payoffRow.monthIndex : tenureMonths;
+  const payoffMonths = payoffRow ? payoffRow.monthIndex : 0;
   return {
     rows, totalTenureMonths: tenureMonths, initPrin, computedBaseEmi, initialEmi,
     finalEmi: activeEmi, trancheCount: prepaymentCount, trancheEvents: events,
     totalTrancheSwept: totalPrepaid, totalOdDeposited: totalSavingsDeposited,
     finalOdBalance: savings, finalPrin: prin, totalInterest, baseTotalInterest,
     interestSaved: Math.max(0, baseTotalInterest - totalInterest), payoffMonths,
-    basePayoffMonths, payoffMonthYear: payoffRow ? payoffRow.ymLabel : `${tenureMonths}m+`,
-    monthsSaved: Math.max(0, basePayoffMonths - payoffMonths)
+    basePayoffMonths, payoffMonthYear: payoffRow ? payoffRow.ymLabel : `${maxSimulationMonths}m+`,
+    monthsSaved: payoffRow ? Math.max(0, basePayoffMonths - payoffMonths) : 0
   };
 }
 

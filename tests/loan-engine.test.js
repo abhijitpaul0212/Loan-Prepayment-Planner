@@ -898,3 +898,115 @@ test("Non-OD mode ignores OD-only inputs and leaves OD simulation calculations i
   const od = simulate({ ...state, facilityType: "OD", initialOdBalance: 0, baseOdDeposit: 0, trancheSize: 0 });
   assert.notEqual(nonOd.finalOdBalance, od.finalOdBalance);
 });
+
+
+test("NON_OD month-end prepayment adds a one-time next-EMI interest timing adjustment", () => {
+  const state = createFreshDefaultState();
+  Object.assign(state, {
+    facilityType: "NON_OD",
+    principal: 1_000_000,
+    tenureYears: 5,
+    startYear: 2028,
+    startMonth: 1,
+    initialRate: 8.5,
+    autoCalcEmi: true,
+    initialSavings: 300_000,
+    monthlySavings: 0,
+    savingsVariance: 0,
+    prepaymentTarget: 1,
+    savingsReserve: 0,
+    maxPrepayments: 1,
+    restructureMode: "reduce_emi",
+    emiDay: 5
+  });
+
+  const result = simulate(state);
+  const event = result.trancheEvents[0];
+  assert.ok(event);
+  assert.ok(event.nextEmiAdjustment > 0);
+  assert.ok(Math.abs(result.rows[1].emiPaid - (event.newEmi + event.nextEmiAdjustment)) < 1e-6);
+  // The adjustment clears only the interest timing delta; it must not become
+  // a permanent increase to the restructured EMI.
+  assert.ok(Math.abs(result.rows[2].emiPaid - event.newEmi) < 1e-6);
+  assert.ok(Math.abs(result.rows[1].emiAdjustment - event.nextEmiAdjustment) < 1e-6);
+});
+
+test("NON_OD reports an unreached payoff instead of treating the simulation horizon as payoff", () => {
+  const state = createFreshDefaultState();
+  Object.assign(state, {
+    facilityType: "NON_OD",
+    principal: 1_000_000,
+    tenureYears: 1,
+    startYear: 2028,
+    startMonth: 1,
+    initialRate: 8.5,
+    autoCalcEmi: false,
+    customEmi: 1,
+    monthlySavings: 0,
+    initialSavings: 0,
+    prepaymentTarget: 0,
+    savingsReserve: 0
+  });
+  const result = simulate(state);
+  assert.equal(result.rows.length, 132);
+  assert.ok(result.finalPrin > 0);
+  assert.equal(result.payoffMonths, 0);
+  assert.equal(result.payoffMonthYear, "132m+");
+  assert.equal(result.monthsSaved, 0);
+});
+
+test("OD tranche calculations do not receive NON_OD timing adjustments", () => {
+  const state = createFreshDefaultState();
+  Object.assign(state, {
+    facilityType: "OD",
+    principal: 1_000_000,
+    tenureYears: 10,
+    startYear: 2028,
+    startMonth: 1,
+    initialRate: 8.5,
+    initialOdBalance: 300_000,
+    baseOdDeposit: 0,
+    trancheSize: 100_000,
+    minOdBuffer: 0,
+    maxTranches: 1,
+    autoCalcEmi: true
+  });
+  const result = simulate(state);
+  assert.equal(result.trancheEvents.length, 1);
+  assert.equal("nextEmiAdjustment" in result.trancheEvents[0], false);
+  assert.equal("emiAdjustment" in result.rows[0], false);
+});
+
+test("NON_OD agreed 27-year savings scenario pays off by the first extended month", () => {
+  const state = createFreshDefaultState();
+  Object.assign(state, {
+    facilityType: "NON_OD",
+    principal: 13_500_000,
+    tenureYears: 27,
+    startYear: 2028,
+    startMonth: 1,
+    initialRate: 8.5,
+    autoCalcEmi: true,
+    initialSavings: 500_000,
+    monthlySavings: 75_000,
+    savingsVariance: 15_000,
+    prepaymentTarget: 1_500_000,
+    savingsReserve: 200_000,
+    maxPrepayments: 4,
+    restructureMode: "reduce_emi",
+    savingsOverrides: {
+      6: 150_000,
+      12: 0,
+      18: 200_000,
+      24: 50_000
+    },
+    emiDay: 5
+  });
+  const result = simulate(state);
+  assert.equal(result.trancheCount, 4);
+  assert.ok(result.finalPrin <= 1e-6, `remaining principal: ${result.finalPrin}; payoff: ${result.payoffMonthYear}; tranches: ${JSON.stringify(result.trancheEvents.map(event => ({ month: event.month, sweptAmt: event.sweptAmt, newPrin: event.newPrin, newEmi: event.newEmi, nextEmiAdjustment: event.nextEmiAdjustment })))}`);
+  assert.ok(result.payoffMonths > 0);
+  assert.ok(result.payoffMonths <= 325, `expected payoff by month 325, got ${result.payoffMonths}`);
+  assert.equal(result.finalEmi, 0);
+  assert.ok(result.finalOdBalance >= 200_000);
+});
