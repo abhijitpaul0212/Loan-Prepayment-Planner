@@ -113,6 +113,7 @@ function simulateNonOd(state) {
       payoffMonthYear: "—", monthsSaved: 0, basePayoffMonths: tenureMonths
     };
   }
+  const maxSimulationMonths = tenureMonths + 120;
   const computedBaseEmi = calcEmi(initPrin, initRate, tenureMonths);
   const initialEmi = state.autoCalcEmi
     ? computedBaseEmi
@@ -151,9 +152,12 @@ function simulateNonOd(state) {
   let basePrin = initPrin;
   let baseAccrued = 0;
   let baseTotalInterest = 0;
-  let basePayoffMonths = tenureMonths;
+  let basePayoffMonths = maxSimulationMonths;
 
-  for (let m = 1; m <= tenureMonths && prin > 0; m++) {
+  // Continue beyond the contractual horizon to capture the actual payoff month
+  // when daily accrual or a final partial payment leaves a small residual.
+  const maxSimulationMonths = tenureMonths + 120;
+  for (let m = 1; m <= maxSimulationMonths && prin > 0; m++) {
     const date = new Date(Date.UTC(startYear, startMonthIndex + m - 1, 1));
     const year = date.getUTCFullYear();
     const monthIndex = date.getUTCMonth();
@@ -265,7 +269,7 @@ function simulateNonOd(state) {
     });
   }
 
-  for (let m = 1; m <= tenureMonths && basePrin > 0; m++) {
+  for (let m = 1; m <= maxSimulationMonths && basePrin > 0; m++) {
     const date = new Date(Date.UTC(startYear, startMonthIndex + m - 1, 1));
     const year = date.getUTCFullYear();
     const monthLength = daysInMonth(year, date.getUTCMonth());
@@ -293,7 +297,7 @@ function simulateNonOd(state) {
     totalTrancheSwept: totalPrepaid, totalOdDeposited: totalSavingsDeposited,
     finalOdBalance: savings, finalPrin: prin, totalInterest, baseTotalInterest,
     interestSaved: Math.max(0, baseTotalInterest - totalInterest), payoffMonths,
-    basePayoffMonths, payoffMonthYear: payoffRow ? payoffRow.ymLabel : `${tenureMonths}m+`,
+    basePayoffMonths, payoffMonthYear: payoffRow ? payoffRow.ymLabel : `${maxSimulationMonths}m+`,
     monthsSaved: payoffRow ? Math.max(0, basePayoffMonths - payoffMonths) : 0
   };
 }
