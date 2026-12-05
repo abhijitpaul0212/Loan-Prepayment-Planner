@@ -13,7 +13,7 @@ export function fmtINR(val) {
 }
 
 export function fmtLakhs(val) {
-  return "₹" + ((Number(val) || 0) / 100000).toFixed(2) + "L";
+  return fmtCroresOrLakhs(val);
 }
 
 export function fmtCroresOrLakhs(val) {
@@ -141,6 +141,7 @@ export function simulate(state) {
 
   let prin = initPrin;
   let basePrin = initPrin;
+  let basePayoffMonths = totalTenureMonths;
   let activeRate = initRate;
   const netDisbursementMode = state.initialOdAccountingMode === "net_disbursement" || (!state.initialOdAccountingMode && state.deductInitialOdFromPrincipal);
   // In net-disbursement mode the opening OD funds have already reduced the loan
@@ -315,8 +316,11 @@ export function simulate(state) {
       baseAccruedInterest += dailyInterest;
       baseTotalInterest += dailyInterest;
       if (day === actualEmiDay) {
-        const interestPaid = Math.min(baseAccruedInterest, computedBaseEmi);
-        const principalPaid = Math.min(basePrin, Math.max(0, computedBaseEmi - interestPaid));
+        // Baseline uses the same contractual EMI as the OD scenario. When Auto EMI
+        // is OFF, compare against the user's entered EMI, not the computed suggestion.
+        const baselineEmi = initialEmi;
+        const interestPaid = Math.min(baseAccruedInterest, baselineEmi);
+        const principalPaid = Math.min(basePrin, Math.max(0, baselineEmi - interestPaid));
         baseAccruedInterest = Math.max(0, baseAccruedInterest - interestPaid);
         basePrin = Math.max(0, basePrin - principalPaid);
       }
@@ -324,12 +328,13 @@ export function simulate(state) {
 
     // Preserve the baseline principal series used by the existing comparison chart.
     if (rows[m - 1]) rows[m - 1].baseClosingPrin = basePrin;
+    if (basePrin <= 0) basePayoffMonths = m;
   }
 
   const payoffMonthRow = rows.find(row => row.closingPrin <= 0);
   const payoffMonths = payoffMonthRow ? payoffMonthRow.monthIndex : totalTenureMonths;
   const payoffMonthYear = payoffMonthRow ? payoffMonthRow.ymLabel : `${totalTenureMonths}m+`;
-  const monthsSaved = Math.max(0, totalTenureMonths - payoffMonths);
+  const monthsSaved = Math.max(0, basePayoffMonths - payoffMonths);
   const interestSaved = Math.max(0, baseTotalInterest - totalInterest);
 
   return {
@@ -349,6 +354,7 @@ export function simulate(state) {
     baseTotalInterest,
     interestSaved,
     payoffMonths,
+    basePayoffMonths,
     payoffMonthYear,
     monthsSaved
   };
