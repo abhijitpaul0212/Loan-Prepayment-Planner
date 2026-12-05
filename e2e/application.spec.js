@@ -129,7 +129,8 @@ test("tranche controls and auto-close remain usable together without a page cras
 test("JSON backup downloads and can be uploaded to restore the complete session", async ({ page }) => {
   await fillScenario(page);
   await page.locator("#initialOdAccountingMode").selectOption("net_disbursement");
-  await page.locator("#baseOdDeposit").fill("91000");\n  await page.locator("#btnCalculate").click();
+  await page.locator("#baseOdDeposit").fill("91000");
+  await page.locator("#btnCalculate").click();
   const downloadPromise = page.waitForEvent("download");
   await page.locator("#btnSaveSessionFile").click();
   const download = await downloadPromise;
