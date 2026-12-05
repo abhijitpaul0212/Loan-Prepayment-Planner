@@ -131,8 +131,9 @@ test("JSON backup downloads and can be uploaded to restore the complete session"
   await page.locator("#initialOdAccountingMode").selectOption("net_disbursement");
   await page.locator("#baseOdDeposit").fill("91000");
   await page.locator("#btnCalculate").click();
-  const downloadPromise = page.waitForEvent("download");
+  const downloadPromise = page.waitForEvent("download", { timeout: 10000 });
   await page.locator("#btnSaveSessionFile").click();
+  await expect(page.locator("#sessionStatusMsg")).toContainText("Download requested:", { timeout: 3000 });
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toMatch(/^loan_planner_saved_.*\.json$/);
   const filePath = await download.path();
