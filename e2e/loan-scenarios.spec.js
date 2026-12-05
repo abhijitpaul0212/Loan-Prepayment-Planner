@@ -41,7 +41,7 @@ const scenarios = [
     },
     resets: [{ month: 7, rate: "9.00" }, { month: 19, rate: "8.25" }, { month: 31, rate: "8.75" }, { month: 49, rate: "8.00" }],
     overrides: { 12: "200000", 24: "0", 36: "150000", 60: "0" },
-    expectedOpeningPrincipal: 135000000,
+    expectedOpeningPrincipal: 13500000,
     expectedFacilityLabel: "Final OD Balance",
     requireEvent: true
   },
@@ -73,7 +73,7 @@ const scenarios = [
     },
     resets: [{ month: 7, rate: "9.00" }, { month: 19, rate: "8.25" }, { month: 31, rate: "8.75" }],
     overrides: { 6: "150000", 12: "0", 18: "200000", 24: "50000" },
-    expectedOpeningPrincipal: 135000000,
+    expectedOpeningPrincipal: 13500000,
     expectedFacilityLabel: "Final Savings Balance",
     requireEvent: true
   },
@@ -89,7 +89,7 @@ const scenarios = [
     },
     resets: [{ month: 7, rate: "9.00" }, { month: 19, rate: "8.00" }, { month: 31, rate: "8.75" }, { month: 43, rate: "8.25" }],
     overrides: { 6: "200000", 12: "300000", 24: "0", 36: "500000" },
-    expectedOpeningPrincipal: 135000000,
+    expectedOpeningPrincipal: 13500000,
     expectedFacilityLabel: "Final Savings Balance",
     requireEvent: true
   },
@@ -106,7 +106,7 @@ const scenarios = [
     },
     resets: [{ month: 7, rate: "9.00" }, { month: 13, rate: "8.50" }, { month: 31, rate: "7.75" }, { month: 37, rate: "8.25" }],
     overrides: { 3: "200000", 6: "250000", 12: "0", 18: "300000", 24: "400000", 30: "0" },
-    expectedOpeningPrincipal: 135000000,
+    expectedOpeningPrincipal: 13500000,
     expectedFacilityLabel: "Final Savings Balance",
     requireEvent: true
   },
@@ -116,13 +116,13 @@ const scenarios = [
     facility: "NON_OD",
     values: {
       initialSavings: "1300000", monthlySavings: "100000", savingsStartMonth: "1",
-      savingsVariance: "0", prepaymentTarget: "25000000",
+      savingsVariance: "0", prepaymentTarget: "2500000",
       prepaymentIntervalMonths: "12", savingsReserve: "5000000",
       maxPrepayments: "1", restructureModeNonOd: "reduce_tenure", autoCalcEmi: true
     },
     resets: [],
     overrides: {},
-    expectedOpeningPrincipal: 135000000,
+    expectedOpeningPrincipal: 13500000,
     expectedFacilityLabel: "Final Savings Balance",
     requireEvent: true,
     expectedSimultaneousTrigger: true
