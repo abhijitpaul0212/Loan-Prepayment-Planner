@@ -13,7 +13,7 @@ export function fmtINR(val) {
 }
 
 export function fmtLakhs(val) {
-  return "₹" + ((Number(val) || 0) / 100000).toFixed(2) + "L";
+  return fmtCroresOrLakhs(val);
 }
 
 export function fmtCroresOrLakhs(val) {
@@ -315,8 +315,11 @@ export function simulate(state) {
       baseAccruedInterest += dailyInterest;
       baseTotalInterest += dailyInterest;
       if (day === actualEmiDay) {
-        const interestPaid = Math.min(baseAccruedInterest, computedBaseEmi);
-        const principalPaid = Math.min(basePrin, Math.max(0, computedBaseEmi - interestPaid));
+        // Baseline uses the same contractual EMI as the OD scenario. When Auto EMI
+        // is OFF, compare against the user's entered EMI, not the computed suggestion.
+        const baselineEmi = initialEmi;
+        const interestPaid = Math.min(baseAccruedInterest, baselineEmi);
+        const principalPaid = Math.min(basePrin, Math.max(0, baselineEmi - interestPaid));
         baseAccruedInterest = Math.max(0, baseAccruedInterest - interestPaid);
         basePrin = Math.max(0, basePrin - principalPaid);
       }
