@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createFreshDefaultState } from "../src/state.js";
-import { calcEmi, simulate } from "../src/core/loan-engine.js";
+import { calcEmi, fmtLakhs, simulate } from "../src/core/loan-engine.js";
 
 test("fresh state has no sample scenario", () => {
   const state = createFreshDefaultState();
