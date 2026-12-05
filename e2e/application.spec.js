@@ -243,3 +243,130 @@ test("Non-OD facility shows savings controls and facility-aware summary and ledg
   await expect(page.locator("#odControlsCard")).toBeVisible();
   await expect(page.locator("#nonOdControlsCard")).toBeHidden();
 });
+
+
+test("Non-OD CSV export uses savings-specific columns and matches the rendered schedule", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("#facilityType").selectOption("NON_OD");
+  await page.locator("#principal").fill("12000000");
+  await page.locator("#tenureYears").fill("25");
+  await page.locator("#startYear").fill("2028");
+  await page.locator("#startMonth").fill("1");
+  await page.locator("#initialRate").fill("8.4");
+  await page.locator("#initialSavings").fill("100000");
+  await page.locator("#monthlySavings").fill("25000");
+  await page.locator("#prepaymentTarget").fill("150000");
+  await page.locator("#prepaymentIntervalMonths").fill("3");
+  await page.locator("#savingsReserve").fill("50000");
+  await page.locator("#btnCalculate").click();
+  const count = await page.locator("#ledgerBody tr").count();
+  expect(count).toBeGreaterThan(0);
+  const downloadPromise = page.waitForEvent("download");
+  await page.locator("#btnExportCsv").click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toBe("non_od_prepayment_ledger.csv");
+  const fs = await import("node:fs/promises");
+  const csv = parseCsv(await fs.readFile(await download.path(), "utf8"));
+  expect(csv[0]).toContain("Planned Savings");
+  expect(csv[0]).toContain("Accumulated Savings");
+  expect(csv[0]).toContain("Prepayment / Restructure");
+  expect(csv.length - 1).toBe(count);
+});
+
+test("Non-OD saved session and JSON backup preserve facility inputs and restore calculations", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("#facilityType").selectOption("NON_OD");
+  await page.locator("#principal").fill("5000000");
+  await page.locator("#tenureYears").fill("15");
+  await page.locator("#startYear").fill("2028");
+  await page.locator("#startMonth").fill("1");
+  await page.locator("#initialRate").fill("8.25");
+  await page.locator("#initialSavings").fill("350000");
+  await page.locator("#monthlySavings").fill("42000");
+  await page.locator("#savingsStartMonth").fill("3");
+  await page.locator("#prepaymentTarget").fill("200000");
+  await page.locator("#prepaymentIntervalMonths").fill("4");
+  await page.locator("#savingsReserve").fill("50000");
+  await page.locator("#maxPrepayments").fill("3");
+  await page.locator("#restructureModeNonOd").selectOption("reduce_tenure");
+  await page.locator("#btnCalculate").click();
+
+  await page.locator("#sessionLabelInput").fill("Non-OD saved plan");
+  await page.locator("#btnSaveSessionCard").click();
+  await expect(page.locator("#savedSessionsList .saved-item")).toHaveCount(1);
+  await page.reload();
+  await expect(page.locator("#savedSessionsList .saved-item")).toHaveCount(1);
+  await page.locator(".btn-restore-sess").click();
+  await expect(page.locator("#facilityType")).toHaveValue("NON_OD");
+  await expect(page.locator("#monthlySavings")).toHaveValue("42000");
+  await expect(page.locator("#savingsStartMonth")).toHaveValue("3");
+  await expect(page.locator("#restructureModeNonOd")).toHaveValue("reduce_tenure");
+
+  const downloadPromise = page.waitForEvent("download");
+  await page.locator("#btnSaveSessionFile").click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toMatch(/^loan_planner_saved_.*\.json$/);
+  const fs = await import("node:fs/promises");
+  const payload = JSON.parse(await fs.readFile(await download.path(), "utf8"));
+  const snapshot = payload.session.stateSnapshot;
+  expect(snapshot.facilityType).toBe("NON_OD");
+  expect(snapshot.initialSavings).toBe(350000);
+  expect(snapshot.monthlySavings).toBe(42000);
+  expect(snapshot.savingsStartMonth).toBe(3);
+  expect(snapshot.prepaymentTarget).toBe(200000);
+  expect(snapshot.prepaymentIntervalMonths).toBe(4);
+  expect(snapshot.savingsReserve).toBe(50000);
+  expect(snapshot.maxPrepayments).toBe(3);
+  expect(snapshot.restructureMode).toBe("reduce_tenure");
+
+  await page.locator("#btnResetDefaults").click();
+  await page.locator("#btnRestoreSessionFile").click();
+  await page.locator("#sessionFileInput").setInputFiles({
+    name: "non-od-roundtrip.json", mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify(payload))
+  });
+  await expect(page.locator("#facilityType")).toHaveValue("NON_OD");
+  await expect(page.locator("#initialSavings")).toHaveValue("350000");
+  await expect(page.locator("#monthlySavings")).toHaveValue("42000");
+  await expect(page.locator("#ledgerBody tr")).not.toHaveCount(0);
+});
+
+test("switching facility modes preserves independent OD and Non-OD inputs and calculations", async ({ page }) => {
+  await page.goto("/");
+  await page.locator("#principal").fill("3000000");
+  await page.locator("#tenureYears").fill("10");
+  await page.locator("#startYear").fill("2028");
+  await page.locator("#startMonth").fill("1");
+  await page.locator("#initialRate").fill("8.5");
+  await page.locator("#initialOdBalance").fill("250000");
+  await page.locator("#baseOdDeposit").fill("15000");
+  await page.locator("#trancheSize").fill("100000");
+  await page.locator("#btnCalculate").click();
+  const odInterest = await page.locator("#kpiRow").innerText();
+
+  await page.locator("#facilityType").selectOption("NON_OD");
+  await page.locator("#initialSavings").fill("400000");
+  await page.locator("#monthlySavings").fill("30000");
+  await page.locator("#prepaymentTarget").fill("90000");
+  await page.locator("#savingsReserve").fill("20000");
+  await page.locator("#btnCalculate").click();
+  const nonOdInterest = await page.locator("#kpiRow").innerText();
+  expect(nonOdInterest).not.toEqual(odInterest);
+
+  await page.locator("#facilityType").selectOption("OD");
+  await expect(page.locator("#initialOdBalance")).toHaveValue("250000");
+  await expect(page.locator("#baseOdDeposit")).toHaveValue("15000");
+  await expect(page.locator("#trancheSize")).toHaveValue("100000");
+  await page.locator("#btnCalculate").click();
+  await expect(page.locator("#kpiRow")).toContainText("Final OD Balance");
+
+  await page.locator("#facilityType").selectOption("NON_OD");
+  await expect(page.locator("#initialSavings")).toHaveValue("400000");
+  await expect(page.locator("#monthlySavings")).toHaveValue("30000");
+  await expect(page.locator("#prepaymentTarget")).toHaveValue("90000");
+  await expect(page.locator("#savingsReserve")).toHaveValue("20000");
+  await page.locator("#btnCalculate").click();
+  await expect(page.locator("#kpiRow")).toContainText("Final Savings Balance");
+  await expect(page.locator("#odControlsCard")).toBeHidden();
+  await expect(page.locator("#nonOdControlsCard")).toBeVisible();
+});
