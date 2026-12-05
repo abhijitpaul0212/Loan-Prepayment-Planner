@@ -72,6 +72,40 @@ test("browser saved sessions persist across reload and restore the saved calcula
   await expect(page.locator("#savedSessionsList")).toContainText("No saved sessions yet");
 });
 
+test("tranche controls and auto-close remain usable together without a page crash", async ({ page }) => {
+  const pageErrors = [];
+  page.on("pageerror", error => pageErrors.push(error.message));
+
+  await fillScenario(page);
+  await page.locator("#principal").fill("120000000");
+  await page.locator("#tenureYears").fill("25");
+  await page.locator("#startYear").fill("2028");
+  await page.locator("#startMonth").fill("1");
+  await page.locator("#initialRate").fill("8.4");
+  await page.locator("#initialOdBalance").fill("1200000");
+  await page.locator("#baseOdDeposit").fill("75000");
+  await page.locator("#odVariance").fill("20000");
+  await page.locator("#adhocDrag").fill("10000");
+  await page.locator("#odOffsetMode").selectOption("separate_pool");
+  await page.locator("#trancheSize").fill("1500000");
+  await page.locator("#minOdBuffer").fill("500000");
+  await page.locator("#maxTranches").fill("3");
+  await page.locator("#restructureMode").selectOption("reduce_emi");
+  await page.locator("#autoFullPayoff").check();
+
+  await expect(page.locator("#ledgerBody tr")).not.toHaveCount(0);
+  await expect(page.locator("#trancheSummaryBox")).not.toBeEmpty();
+  await expect(page.locator("#kpiRow")).toContainText("Final OD Balance");
+  expect(pageErrors).toEqual([]);
+
+  // Ensure the selected values survive the full render/recalculation cycle.
+  await expect(page.locator("#trancheSize")).toHaveValue("1500000");
+  await expect(page.locator("#minOdBuffer")).toHaveValue("500000");
+  await expect(page.locator("#maxTranches")).toHaveValue("3");
+  await expect(page.locator("#restructureMode")).toHaveValue("reduce_emi");
+  await expect(page.locator("#autoFullPayoff")).toBeChecked();
+});
+
 test("JSON backup downloads and can be uploaded to restore the complete session", async ({ page }) => {
   await fillScenario(page);
   await page.locator("#initialOdAccountingMode").selectOption("net_disbursement");

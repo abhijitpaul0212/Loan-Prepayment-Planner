@@ -190,79 +190,6 @@ function sanitizeFileSlug(name) {
     .slice(0, 48) || "loan_session";
 }
 
-const IDB_HANDLES_KEY = "loan_planner_downloads_dir_handle_v1";
-
-function buildSessionFileName(dateObj = new Date()) {
-  const pad2 = n => String(n).padStart(2, "0");
-  const yyyy = dateObj.getFullYear();
-  const mm = pad2(dateObj.getMonth() + 1);
-  const dd = pad2(dateObj.getDate());
-  const hours24 = dateObj.getHours();
-  const ampm = hours24 >= 12 ? "pm" : "am";
-  const hours12 = pad2(hours24 % 12 === 0 ? 12 : hours24 % 12);
-  const min = pad2(dateObj.getMinutes());
-  const sec = pad2(dateObj.getSeconds());
-  return `loan_planner_saved_${yyyy}-${mm}-${dd}_${hours12}-${min}-${sec}_${ampm}.json`;
-}
-
-async function saveCachedDirHandle(dirHandle) {
-  try {
-    const db = await openSessionsDb();
-    await new Promise((resolve, reject) => {
-      const tx = db.transaction(IDB_STORE, "readwrite");
-      const store = tx.objectStore(IDB_STORE);
-      const req = store.put(dirHandle, IDB_HANDLES_KEY);
-      req.onsuccess = () => resolve(true);
-      req.onerror = () => reject(req.error);
-    });
-  } catch (err) {}
-}
-
-async function getCachedDirHandle() {
-  try {
-    const db = await openSessionsDb();
-    return await new Promise((resolve, reject) => {
-      const tx = db.transaction(IDB_STORE, "readonly");
-      const store = tx.objectStore(IDB_STORE);
-      const req = store.get(IDB_HANDLES_KEY);
-      req.onsuccess = () => resolve(req.result || null);
-      req.onerror = () => reject(req.error);
-    });
-  } catch (err) {
-    return null;
-  }
-}
-
-async function verifyHandlePermission(handle, readWrite = true) {
-  if (!handle) return false;
-  const opts = { mode: readWrite ? "readwrite" : "read" };
-  try {
-    if ((await handle.queryPermission(opts)) === "granted") return true;
-    if ((await handle.requestPermission(opts)) === "granted") return true;
-  } catch (err) {}
-  return false;
-}
-
-async function resolveDownloadsDirectory(readWrite = true) {
-  // 1. Reuse previously authorized Downloads directory handle if available
-  const cached = await getCachedDirHandle();
-  if (cached && (await verifyHandlePermission(cached, readWrite))) {
-    return cached;
-  }
-
-  // 2. Ask user to pick the Downloads folder once via Directory Picker starting in Downloads
-  if (typeof window.showDirectoryPicker === "function") {
-    const pickedDir = await window.showDirectoryPicker({
-      id: "loan-planner-downloads-only",
-      mode: readWrite ? "readwrite" : "read",
-      startIn: "downloads"
-    });
-    await saveCachedDirHandle(pickedDir);
-    return pickedDir;
-  }
-  return null;
-}
-
 async function saveSessionToFilesystem(sim) {
   const labelInput = document.getElementById("sessionLabelInput");
   const customTitle = labelInput ? labelInput.value.trim() : "";
@@ -290,36 +217,9 @@ async function saveSessionToFilesystem(sim) {
     session: entry
   }, null, 2);
 
-  // Use a single-file picker only; exporting one JSON file must never ask
-  // the user to select a website or system directory.
-  if (typeof window.showSaveFilePicker === "function") {
-    try {
-      const handle = await window.showSaveFilePicker({
-        id: "loan-planner-save-file-downloads",
-        startIn: "downloads",
-        suggestedName: fileName,
-        types: [{
-          description: "Loan Prepayment Session JSON",
-          accept: { "application/json": [".json"] }
-        }]
-      });
-      const writable = await handle.createWritable();
-      await writable.write(payload);
-      await writable.close();
-      if (labelInput) labelInput.value = "";
-      setSessionStatus(`Saved "${handle.name || fileName}" in Downloads.`);
-      return;
-    } catch (err) {
-      if (err && err.name === "AbortError") {
-        setSessionStatus("File save cancelled.");
-        return;
-      }
-      // Fall through to a normal browser download if the picker is unavailable.
-    }
-  }
-
-  // Standard browser download fallback (Android Chrome / iOS Safari) & non-FS-API browsers
-  // Saves directly to device Downloads folder with exact loan_planner_saved_<timestamp>_<am/pm>.json name
+  // Export a single JSON backup as a normal browser download.
+  // Do not invoke File System Access pickers: they can prompt for directory
+  // access and may fail on managed browsers or restricted folders.
   const blob = new Blob([payload], { type: "application/json;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
