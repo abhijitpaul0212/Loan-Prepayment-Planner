@@ -211,3 +211,35 @@ test("desktop, tablet and mobile layouts fit the viewport and keep the ledger ho
     expect(metrics.gridColumns.split(" ").length).toBe(2);
   }
 });
+
+
+test("Non-OD facility shows savings controls and facility-aware summary and ledger", async ({ page }) => {
+  const pageErrors = [];
+  page.on("pageerror", error => pageErrors.push(error.message));
+  await page.goto("/");
+  await page.locator("#facilityType").selectOption("NON_OD");
+  await expect(page.locator("#odControlsCard")).toBeHidden();
+  await expect(page.locator("#nonOdControlsCard")).toBeVisible();
+  await page.locator("#principal").fill("12000000");
+  await page.locator("#tenureYears").fill("25");
+  await page.locator("#startYear").fill("2028");
+  await page.locator("#startMonth").fill("1");
+  await page.locator("#initialRate").fill("8.4");
+  await page.locator("#initialSavings").fill("0");
+  await page.locator("#monthlySavings").fill("25000");
+  await page.locator("#savingsStartMonth").fill("1");
+  await page.locator("#prepaymentTarget").fill("150000");
+  await page.locator("#prepaymentIntervalMonths").fill("6");
+  await page.locator("#savingsReserve").fill("50000");
+  await page.locator("#maxPrepayments").fill("0");
+  await page.locator("#btnCalculate").click();
+  await expect(page.locator("#kpiRow")).toContainText("Final Savings Balance");
+  await expect(page.locator("#trajectoryTitle")).toContainText("Accumulated Savings");
+  await expect(page.locator("#ledgerTitle")).toContainText("Savings Ledger");
+  await expect(page.locator("#trancheSummaryBox")).toContainText("Planned Principal Prepayments");
+  await expect(page.locator("#ledgerBody tr")).not.toHaveCount(0);
+  expect(pageErrors).toEqual([]);
+  await page.locator("#facilityType").selectOption("OD");
+  await expect(page.locator("#odControlsCard")).toBeVisible();
+  await expect(page.locator("#nonOdControlsCard")).toBeHidden();
+});
