@@ -694,7 +694,7 @@ test("Non-OD savings trigger a single month-end prepayment when target and inter
     roiResetMode: "keep_emi_adjust_tenure"
   });
   const result = simulate(state);
-  assert.ok(result.trancheEvents.length > 1);
+  assert.equal(result.trancheEvents.length, 1);
   assert.equal(result.trancheEvents[0].month, 2);
   assert.equal(result.trancheEvents[0].sweptAmt, 40_000);
   assert.equal(result.trancheEvents[0].newPrin, 60_000);
@@ -789,7 +789,7 @@ test("Non-OD interval-only trigger sweeps even when target is disabled", () => {
     prepaymentTarget: 0, prepaymentIntervalMonths: 2,
     savingsReserve: 5_000
   }));
-  assert.equal(result.trancheEvents.length, 1);
+  assert.ok(result.trancheEvents.length > 1);
   assert.equal(result.trancheEvents[0].month, 2);
   assert.equal(result.trancheEvents[0].sweptAmt, 35_000);
   assert.equal(result.trancheEvents[0].odAfter, 5_000);
@@ -853,14 +853,14 @@ test("Non-OD restructuring supports both reduced EMI and reduced tenure", () => 
 test("Non-OD ROI resets apply with manual EMI and preserve the selected reset EMI policy", () => {
   const base = nonOdState({
     principal: 2_000_000, tenureYears: 5, initialRate: 8,
-    autoCalcEmi: false, customEmi: 45_000,
+    autoCalcEmi: false, customEmi: 35_000,
     monthlySavings: 0, prepaymentTarget: 0,
     roiResets: [{ id: 1, monthIndex: 3, newRate: 11, note: "repricing" }]
   });
   const keep = simulate({ ...base, roiResetMode: "keep_emi_adjust_tenure" });
   const recalc = simulate({ ...base, roiResetMode: "recalc_emi" });
-  assert.equal(keep.initialEmi, 45_000);
-  assert.equal(recalc.initialEmi, 45_000);
+  assert.equal(keep.initialEmi, 35_000);
+  assert.equal(recalc.initialEmi, 35_000);
   assert.equal(keep.rows[2].rate, 11);
   assert.equal(recalc.rows[2].rate, 11);
   assert.ok(recalc.rows[2].emiPaid > keep.rows[2].emiPaid);
