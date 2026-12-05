@@ -204,11 +204,6 @@ async function saveSessionToFilesystem(sim) {
     entry.title = `Saved ${entry.savedAtFormatted}`;
   }
 
-  // Also keep a copy in browser saved list so user can see/manage it here if desired
-  const existing = loadSavedSessions();
-  await persistSavedSessions([entry, ...existing]);
-  renderSavedSessions();
-
   const fileName = buildSessionFileName(now);
 
   const payload = JSON.stringify({
@@ -746,7 +741,7 @@ function refreshAll(rerenderResets = false) {
   // Input edits only update the draft state. The loan engine runs exclusively
   // from the explicit Calculate action.
   inputsDirty = true;
-  const sim = lastSimulation || { initPrin: 0, computedBaseEmi: 0 };
+  const sim = lastSimulation || { initPrin: numOrZero(state.principal), computedBaseEmi: calcEmi(numOrZero(state.principal), numOrZero(state.initialRate), numOrZero(state.tenureYears) * 12) };
   const rawPrin = numOrZero(state.principal);
   const rawInitOd = numOrZero(state.initialOdBalance);
 
