@@ -290,29 +290,8 @@ async function saveSessionToFilesystem(sim) {
     session: entry
   }, null, 2);
 
-  // Path A: Desktop Chromium browsers supporting File System Access API (saves directly in Downloads)
-  if (typeof window.showDirectoryPicker === "function") {
-    try {
-      const downloadsDir = await resolveDownloadsDirectory(true);
-      if (downloadsDir) {
-        const fileHandle = await downloadsDir.getFileHandle(fileName, { create: true });
-        const writable = await fileHandle.createWritable();
-        await writable.write(payload);
-        await writable.close();
-        if (labelInput) labelInput.value = "";
-        setSessionStatus(`Saved "${fileName}" directly to Downloads.`);
-        return;
-      }
-    } catch (err) {
-      if (err && err.name === "AbortError") {
-        setSessionStatus("File save cancelled.");
-        return;
-      }
-      // Fall through to showSaveFilePicker / mobile download fallback
-    }
-  }
-
-  // Path B: Fallback File Picker starting in Downloads with exact filename
+  // Use a single-file picker only; exporting one JSON file must never ask
+  // the user to select a website or system directory.
   if (typeof window.showSaveFilePicker === "function") {
     try {
       const handle = await window.showSaveFilePicker({
@@ -335,10 +314,11 @@ async function saveSessionToFilesystem(sim) {
         setSessionStatus("File save cancelled.");
         return;
       }
+      // Fall through to a normal browser download if the picker is unavailable.
     }
   }
 
-  // Path C: Mobile browsers (Android Chrome / iOS Safari) & non-FS-API browsers
+  // Standard browser download fallback (Android Chrome / iOS Safari) & non-FS-API browsers
   // Saves directly to device Downloads folder with exact loan_planner_saved_<timestamp>_<am/pm>.json name
   const blob = new Blob([payload], { type: "application/json;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
