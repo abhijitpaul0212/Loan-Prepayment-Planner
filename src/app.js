@@ -232,15 +232,13 @@ function saveSessionToFilesystem(sim) {
 
   // Keep the anchor and object URL alive long enough for Chromium/WebKit to
   // start the download. This remains synchronous within the user's click.
-  downloadLink.dispatchEvent(new MouseEvent("click", {
-    bubbles: true,
-    cancelable: true,
-    view: window
-  }));
+  downloadLink.click();
+  // Delay cleanup so the browser can finish handing the Blob URL to its
+  // download manager, including on slower mobile/tablet browser contexts.
   window.setTimeout(() => {
     downloadLink.remove();
     URL.revokeObjectURL(url);
-  }, 60_000);
+  }, 5_000);
 
   if (labelInput) labelInput.value = "";
   setSessionStatus(`Download requested: "${fileName}". Check your browser Downloads.`);
