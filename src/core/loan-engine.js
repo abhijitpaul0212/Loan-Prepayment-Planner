@@ -25,7 +25,30 @@ export function fmtCroresOrLakhs(val) {
 
 export function formatYM(totalMonths) {
   const m = Math.max(0, Math.round(totalMonths));
-  return `${Math.floor(m / 12)}y ${m % 12}m (${m}m)`;
+  return Math.floor(m / 12) + "y " + (m % 12) + "m (" + m + "m)";
+}
+
+// Payment-period counts are 1-based: period 1 is paid in the loan's start
+// month. Convert the period's calendar month to elapsed calendar months from
+// the start month, rather than presenting the inclusive period count as time.
+export function elapsedMonthsFromPaymentPeriods(startYear, startMonth, paymentPeriods) {
+  const periods = Math.max(0, Math.round(numOrZero(paymentPeriods)));
+  if (periods === 0) return 0;
+  const enteredYear = Math.round(numOrZero(startYear));
+  const year = enteredYear >= 1 ? enteredYear : 2001;
+  const enteredMonth = Math.round(numOrZero(startMonth));
+  const monthIndex = enteredMonth >= 1 && enteredMonth <= 12 ? enteredMonth - 1 : 0;
+  const startDate = new Date(Date.UTC(year, monthIndex, 1));
+  const payoffDate = new Date(Date.UTC(year, monthIndex + periods - 1, 1));
+  return Math.max(0,
+    (payoffDate.getUTCFullYear() - startDate.getUTCFullYear()) * 12 +
+    payoffDate.getUTCMonth() - startDate.getUTCMonth()
+  );
+}
+
+export function formatElapsedYM(totalMonths) {
+  const m = Math.max(0, Math.round(numOrZero(totalMonths)));
+  return Math.floor(m / 12) + "y " + (m % 12) + "m";
 }
 
 export function calcEmi(prin, annualRate, months) {
@@ -110,7 +133,8 @@ function simulateNonOd(state) {
       totalOdDeposited: Math.max(0, numOrZero(state.initialSavings)),
       finalOdBalance: Math.max(0, numOrZero(state.initialSavings)), finalPrin: initPrin,
       totalInterest: 0, baseTotalInterest: 0, interestSaved: 0, payoffMonths: 0,
-      payoffMonthYear: "—", monthsSaved: 0, basePayoffMonths: tenureMonths
+      payoffMonthYear: "—", monthsSaved: 0, basePayoffMonths: tenureMonths,
+      payoffElapsedMonths: 0, basePayoffElapsedMonths: 0
     };
   }
   const maxSimulationMonths = tenureMonths + 120;
@@ -291,6 +315,10 @@ function simulateNonOd(state) {
   }
   const payoffRow = rows.find(row => row.closingPrin <= 0);
   const payoffMonths = payoffRow ? payoffRow.monthIndex : 0;
+  const payoffElapsedMonths = payoffRow
+    ? elapsedMonthsFromPaymentPeriods(startYear, enteredMonth, payoffMonths)
+    : 0;
+  const basePayoffElapsedMonths = elapsedMonthsFromPaymentPeriods(startYear, enteredMonth, basePayoffMonths);
   return {
     rows, totalTenureMonths: tenureMonths, initPrin, computedBaseEmi, initialEmi,
     finalEmi: activeEmi, trancheCount: prepaymentCount, trancheEvents: events,
@@ -298,7 +326,8 @@ function simulateNonOd(state) {
     finalOdBalance: savings, finalPrin: prin, totalInterest, baseTotalInterest,
     interestSaved: Math.max(0, baseTotalInterest - totalInterest), payoffMonths,
     basePayoffMonths, payoffMonthYear: payoffRow ? payoffRow.ymLabel : `${maxSimulationMonths}m+`,
-    monthsSaved: payoffRow ? Math.max(0, basePayoffMonths - payoffMonths) : 0
+    payoffElapsedMonths, basePayoffElapsedMonths,
+    monthsSaved: payoffRow ? Math.max(0, basePayoffElapsedMonths - payoffElapsedMonths) : 0
   };
 }
 
@@ -316,7 +345,8 @@ export function simulate(state) {
       finalEmi: 0, trancheCount: 0, trancheEvents: [], totalTrancheSwept: 0,
       totalOdDeposited: initialOd, finalOdBalance: initialOd, finalPrin: initPrin,
       totalInterest: 0, baseTotalInterest: 0, interestSaved: 0, payoffMonths: 0,
-      payoffMonthYear: "—", monthsSaved: 0
+      payoffMonthYear: "—", monthsSaved: 0,
+      payoffElapsedMonths: 0, basePayoffElapsedMonths: 0
     };
   }
 
@@ -539,7 +569,13 @@ export function simulate(state) {
   const payoffMonthRow = rows.find(row => row.closingPrin <= 0);
   const payoffMonths = payoffMonthRow ? payoffMonthRow.monthIndex : totalTenureMonths;
   const payoffMonthYear = payoffMonthRow ? payoffMonthRow.ymLabel : `${totalTenureMonths}m+`;
-  const monthsSaved = Math.max(0, basePayoffMonths - payoffMonths);
+  const payoffElapsedMonths = payoffMonthRow
+    ? elapsedMonthsFromPaymentPeriods(startYear, enteredMonth, payoffMonths)
+    : 0;
+  const basePayoffElapsedMonths = elapsedMonthsFromPaymentPeriods(startYear, enteredMonth, basePayoffMonths);
+  const monthsSaved = payoffMonthRow
+    ? Math.max(0, basePayoffElapsedMonths - payoffElapsedMonths)
+    : 0;
   const interestSaved = Math.max(0, baseTotalInterest - totalInterest);
 
   return {
@@ -561,6 +597,8 @@ export function simulate(state) {
     payoffMonths,
     basePayoffMonths,
     payoffMonthYear,
+    payoffElapsedMonths,
+    basePayoffElapsedMonths,
     monthsSaved
   };
 }
