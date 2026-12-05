@@ -302,6 +302,11 @@ test("Non-OD saved session and JSON backup preserve facility inputs and restore 
   await expect(page.locator("#savingsStartMonth")).toHaveValue("3");
   await expect(page.locator("#restructureModeNonOd")).toHaveValue("reduce_tenure");
 
+  // Restoring a browser-saved session restores its inputs; explicitly recalculate
+  // before exporting, matching the app's Calculate-before-backup contract.
+  await page.locator("#btnCalculate").click();
+  await expect(page.locator("#ledgerBody tr")).not.toHaveCount(0);
+
   const downloadPromise = page.waitForEvent("download");
   await page.locator("#btnSaveSessionFile").click();
   const download = await downloadPromise;
