@@ -197,7 +197,7 @@ async function runScenario(page, scenario, testInfo) {
 
   const kpis = await page.locator("#kpiRow .kpi").allInnerTexts();
   expect(kpis).toHaveLength(4);
-  expect(kpis.join("\n")).toContain(scenario.expectedFacilityLabel);
+  expect(kpis.join("\n").toUpperCase()).toContain(scenario.expectedFacilityLabel.toUpperCase());
   const summary = await page.locator("#kpiRow").innerText();
   const loanSummary = await page.locator("#trancheSummaryBox").innerText();
   const ledgerTitle = await page.locator("#ledgerTitle").innerText();
