@@ -626,7 +626,7 @@ test("manual EMI is used by both the OD scenario and independent baseline", () =
   });
   const result = simulate(state);
   assert.equal(result.initialEmi, 100_000);
-  assert.equal(result.payoffMonths, result.basePayoffMonths ?? result.payoffMonths);
+  assert.equal(result.payoffMonths, result.basePayoffMonths);
   assert.equal(result.monthsSaved, 0);
   assert.ok(Math.abs(result.totalInterest - result.baseTotalInterest) < 1);
 });
