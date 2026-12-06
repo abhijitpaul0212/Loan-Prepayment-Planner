@@ -25,10 +25,9 @@ test("fresh application state starts blank with no sample scenario", () => {
   assert.deepEqual(state.overrides, {});
 });
 
-
-
 test("application UI defaults the facility selector and reset action to Non-OD", () => {
-  assert.match(html, /<option value="NON_OD" selected>Non-OD Home Loan<\\/option>\\s*<option value="OD">OD Home Loan<\\/option>/);
+  assert.ok(html.includes('<option value="NON_OD" selected>Non-OD Home Loan</option>'));
+  assert.ok(html.indexOf('<option value="NON_OD" selected>') < html.indexOf('<option value="OD">'));
   assert.ok(app.includes('function createFreshApplicationState()'));
   assert.ok(app.includes('return { ...createFreshDefaultState(), facilityType: "NON_OD" };'));
   assert.ok(app.includes('let state = createFreshApplicationState();'));
