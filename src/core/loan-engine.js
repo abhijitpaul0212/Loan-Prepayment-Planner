@@ -170,7 +170,7 @@ function simulateNonOd(state) {
   const tenureMonths = Math.round(Math.max(0, numOrZero(state.tenureYears)) * 12);
   const initPrin = Math.max(0, numOrZero(state.principal));
   const initRate = Math.max(0, numOrZero(state.initialRate));
-  const emiDay = configuredDay(state.emiDay, 5, daysInMonth(startYear, startMonthIndex));
+  const requestedEmiDay = Math.round(numOrZero(state.emiDay)) || 5;
   if (initPrin <= 0 || tenureMonths <= 0) {
     return {
       rows: [], totalTenureMonths: 0, initPrin, computedBaseEmi: 0, initialEmi: 0,
@@ -183,7 +183,7 @@ function simulateNonOd(state) {
     };
   }
   const maxSimulationMonths = tenureMonths + 120;
-  const computedBaseEmi = calcNonOdEmi(initPrin, initRate, tenureMonths, startYear, startMonthIndex, emiDay);
+  const computedBaseEmi = calcNonOdEmi(initPrin, initRate, tenureMonths, startYear, startMonthIndex, requestedEmiDay);
   const initialEmi = state.autoCalcEmi
     ? computedBaseEmi
     : (numOrZero(state.customEmi) > 0 ? numOrZero(state.customEmi) : computedBaseEmi);
@@ -240,7 +240,7 @@ function simulateNonOd(state) {
       const ev = resetMap.get(m);
       activeRate = Math.max(0, numOrZero(ev.newRate));
       if (state.roiResetMode === "recalc_emi" && prin > 0) {
-        activeEmi = calcNonOdEmi(prin, activeRate, Math.max(1, tenureMonths - m + 1), year, monthIndex, emiDay);
+        activeEmi = calcNonOdEmi(prin, activeRate, Math.max(1, tenureMonths - m + 1), year, monthIndex, requestedEmiDay);
       }
       resetApplied = `ROI → ${activeRate.toFixed(2)}%${ev.note ? ` (${ev.note})` : ""}`;
     }
@@ -313,7 +313,7 @@ function simulateNonOd(state) {
         const nextDate = new Date(Date.UTC(year, monthIndex + 1, 1));
         activeEmi = calcNonOdEmi(
           prin, activeRate, Math.max(1, tenureMonths - m),
-          nextDate.getUTCFullYear(), nextDate.getUTCMonth(), emiDay
+          nextDate.getUTCFullYear(), nextDate.getUTCMonth(), requestedEmiDay
         );
       }
       const eventLabel = `${monthLabel(m, state.startYear, state.startMonth)} #${m}`;
