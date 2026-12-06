@@ -3,16 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Model loan prepayments, OD deposits, tranche sweeps and ROI resets." />
-  <title>Loan Prepayment Planner</title>
+  <meta name="description" content="A scenario-based loan prepayment planning simulator for OD and Non-OD loans. Estimate outcomes using clearly stated assumptions." />
+  <title>Loan Prepayment Planning Simulator</title>
   <link rel="stylesheet" href="./src/styles.css" />
 </head>
 <body>
 <div class="container">
   <header>
     <div>
-      <h1>   Loan Prepayment Planner   </h1>
-      <p>Model multi-event repo-linked ROI resets, monthly OD surplus deposits, repeated tranche sweeps, and bank-style loan restructuring</p>
+      <h1>Loan Prepayment Planning Simulator</h1>
+      <p>Explore planned prepayments and OD cash-flow scenarios using transparent, date-aware calculation assumptions.</p>
     </div>
     <div class="btn-group">
       <button type="button" id="btnSaveSessionHeader" class="primary">Save Session</button>
@@ -23,6 +23,7 @@
   </header>
 
   <div id="calculationStatus" class="hint" role="status" aria-live="polite">Enter your inputs, then click Calculate.</div>
+  <div class="note-box planning-disclaimer" role="note"><b>Planning simulator only:</b> Results are estimates for comparing hypothetical repayment plans. This app does not connect to your lender, monitor actual repayments, fetch live rates, or track changes in your financial behaviour. It is not a bank statement, payoff quote, or guarantee of lender calculations. Actual amounts can differ due to your loan agreement, bank day-count and rounding rules, posting dates, charges, rate changes and prepayment conditions. Confirm figures with your lender before acting.</div>
   <div class="kpis" id="kpiRow"></div>
 
   <div class="grid-main">
@@ -75,7 +76,7 @@
             <input type="number" id="emiDay" step="1" min="1" max="31" placeholder="Default: 5" autocomplete="off" />
           </div>
         </div>
-        <div class="hint" style="margin-top:-7px; margin-bottom:10px;">The loan starts on day 1 of the selected start month. If a selected day does not exist in a month, the event occurs on that month's last day. Leave either field blank to use its default.</div>
+        <div class="hint" style="margin-top:-7px; margin-bottom:10px;">The loan starts on day 1 of the selected start month. If a selected day does not exist in a month, the event occurs on that month's last day. Leave either field blank to use its default. EMI is solved against the same Actual/Actual daily-accrual calendar used by both OD and Non-OD schedules.</div>
         <div class="field">
           <label><span>Base Monthly EMI (₹)</span><span id="lblComputedEmi" class="hint"></span></label>
           <input type="number" id="customEmi" step="100" min="0" placeholder="Auto or enter EMI" autocomplete="off" />
@@ -263,7 +264,7 @@
             <button type="button" id="btnClearOverrides" class="danger-outline">Clear Month Overrides</button>
           </div>
         </div>
-        <div class="note-box" role="note">Current Month Interest Accrued is the full month’s daily interest. Interest Paid is the portion of accumulated interest settled by this month’s EMI. Closing Accrued Interest is unpaid interest carried into the next month. Principal Amortization is the EMI amount applied to principal.</div>
+        <div class="note-box" role="note">Planning ledger: current-month interest is the full modeled daily accrual; interest paid is the portion settled by EMI; closing accrued interest is unpaid interest carried forward. Principal amortization is the EMI amount applied to principal. Posting order and rounding may differ from your lender.</div>
         <div class="table-wrap" id="ledgerTableWrap">
           <table>
             <thead>
