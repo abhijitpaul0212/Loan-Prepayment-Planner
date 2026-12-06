@@ -10,7 +10,6 @@ import {
   fmtCroresOrLakhs,
   formatElapsedYM,
   calcDateAwareEmi,
-  calcEmi,
   monthLabel,
   simulate
 } from "./core/loan-engine.js";
@@ -504,7 +503,7 @@ function renderKpis(sim) {
       label: "Payoff Month / Years",
       val: hasLoan ? sim.payoffMonthYear : "—",
       sub: hasLoan
-        ? (payoffNotReached ? `${sim.rows.length}m simulated • Payoff not reached` : `${formatElapsedYM(sim.payoffElapsedMonths)} elapsed • ${sim.payoffMonths} payment periods • Saved ${formatElapsedYM(sim.monthsSaved)}`)
+        ? (payoffNotReached ? `${sim.rows.length}m simulated • Payoff not reached` : `${formatElapsedYM(sim.payoffElapsedMonths)} elapsed • ${sim.payoffMonths} payment periods • ${sim.basePayoffMonths > 0 ? `Saved ${formatElapsedYM(sim.monthsSaved)}` : "Baseline payoff not reached within simulation window"}`)
         : "Enter Principal, Tenure & ROI",
       cls: hasLoan ? "info" : ""
     },
