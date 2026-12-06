@@ -225,7 +225,7 @@ function simulateNonOd(state) {
   let basePrin = initPrin;
   let baseAccrued = 0;
   let baseTotalInterest = 0;
-  let basePayoffMonths = maxSimulationMonths;
+  let basePayoffMonths = 0;
 
   // Continue beyond the contractual horizon to capture the actual payoff month
   // when daily accrual or a final partial payment leaves a small residual.
@@ -380,7 +380,9 @@ function simulateNonOd(state) {
   const payoffElapsedMonths = payoffRow
     ? elapsedMonthsFromPaymentPeriods(startYear, enteredMonth, payoffMonths)
     : 0;
-  const basePayoffElapsedMonths = elapsedMonthsFromPaymentPeriods(startYear, enteredMonth, basePayoffMonths);
+  const basePayoffElapsedMonths = basePayoffMonths > 0
+    ? elapsedMonthsFromPaymentPeriods(startYear, enteredMonth, basePayoffMonths)
+    : 0;
   return {
     rows, totalTenureMonths: tenureMonths, initPrin, computedBaseEmi, initialEmi,
     finalEmi: activeEmi, trancheCount: prepaymentCount, trancheEvents: events,
@@ -389,7 +391,7 @@ function simulateNonOd(state) {
     interestSaved: Math.max(0, baseTotalInterest - totalInterest), payoffMonths,
     basePayoffMonths, payoffMonthYear: payoffRow ? payoffRow.ymLabel : `${maxSimulationMonths}m+`,
     payoffElapsedMonths, basePayoffElapsedMonths,
-    monthsSaved: payoffRow ? Math.max(0, basePayoffElapsedMonths - payoffElapsedMonths) : 0
+    monthsSaved: payoffRow && basePayoffMonths > 0 ? Math.max(0, basePayoffElapsedMonths - payoffElapsedMonths) : 0
   };
 }
 
@@ -443,7 +445,7 @@ export function simulate(state) {
 
   let prin = initPrin;
   let basePrin = initPrin;
-  let basePayoffMonths = maxSimulationMonths;
+  let basePayoffMonths = 0;
   let activeRate = initRate;
   const netDisbursementMode = state.initialOdAccountingMode === "net_disbursement" || (!state.initialOdAccountingMode && state.deductInitialOdFromPrincipal);
   // In net-disbursement mode the opening OD funds have already reduced the loan
@@ -650,8 +652,10 @@ export function simulate(state) {
   const payoffElapsedMonths = payoffMonthRow
     ? elapsedMonthsFromPaymentPeriods(startYear, enteredMonth, payoffMonths)
     : 0;
-  const basePayoffElapsedMonths = elapsedMonthsFromPaymentPeriods(startYear, enteredMonth, basePayoffMonths);
-  const monthsSaved = payoffMonthRow
+  const basePayoffElapsedMonths = basePayoffMonths > 0
+    ? elapsedMonthsFromPaymentPeriods(startYear, enteredMonth, basePayoffMonths)
+    : 0;
+  const monthsSaved = payoffMonthRow && basePayoffMonths > 0
     ? Math.max(0, basePayoffElapsedMonths - payoffElapsedMonths)
     : 0;
   const interestSaved = Math.max(0, baseTotalInterest - totalInterest);
