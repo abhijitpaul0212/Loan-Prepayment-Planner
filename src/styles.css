@@ -552,3 +552,20 @@
 #nonOdControlsCard[hidden] {
   display: none !important;
 }
+
+
+/* Compact, readable legal/planning note at the end of the page. */
+.planning-disclaimer-footer {
+  margin: 16px 0 8px;
+  padding: 10px 2px 0;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 0.74rem;
+  line-height: 1.5;
+}
+.planning-disclaimer-footer p {
+  margin: 0;
+}
+.planning-disclaimer-footer strong {
+  color: var(--text);
+}
