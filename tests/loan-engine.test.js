@@ -1093,6 +1093,8 @@ test("OD low-EMI schedule reports unreached payoff beyond the contractual horizo
   assert.ok(result.finalPrin > 0);
   assert.equal(result.payoffMonths, 0);
   assert.equal(result.payoffMonthYear, "132m+");
+  assert.equal(result.basePayoffMonths, 0);
+  assert.equal(result.monthsSaved, 0);
 });
 
 test("OD and Non-OD auto EMI stay aligned for the same principal, rate, calendar and tenure", () => {
