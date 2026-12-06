@@ -122,9 +122,10 @@ function applyEmi({ principal, accruedInterest, activeEmi, roiResetMode }) {
 }
 
 
-function calcNonOdEmi(principal, annualRate, months, firstYear, firstMonthIndex, emiDay) {
+function calcNonOdEmi(principal, annualRate, months, firstYear, firstMonthIndex, emiDay, openingAccruedInterest = 0) {
   const paymentMonths = Math.max(1, Math.round(months));
   const openingPrincipal = Math.max(0, Number(principal) || 0);
+  const openingAccrued = Math.max(0, Number(openingAccruedInterest) || 0);
   const rate = Math.max(0, Number(annualRate) || 0);
   if (openingPrincipal <= 0) return 0;
   if (rate === 0) return openingPrincipal / paymentMonths;
@@ -133,7 +134,7 @@ function calcNonOdEmi(principal, annualRate, months, firstYear, firstMonthIndex,
   // simulateNonOd, rather than the nominal monthly-rate approximation.
   function remainingBalance(payment) {
     let balance = openingPrincipal;
-    let accrued = 0;
+    let accrued = openingAccrued;
     for (let offset = 0; offset < paymentMonths && balance > 0; offset++) {
       const date = new Date(Date.UTC(firstYear, firstMonthIndex + offset, 1));
       const year = date.getUTCFullYear();
@@ -243,7 +244,7 @@ function simulateNonOd(state) {
       const ev = resetMap.get(m);
       activeRate = Math.max(0, numOrZero(ev.newRate));
       if (state.roiResetMode === "recalc_emi" && prin > 0) {
-        activeEmi = calcNonOdEmi(prin, activeRate, Math.max(1, tenureMonths - m + 1), year, monthIndex, requestedEmiDay);
+        activeEmi = calcNonOdEmi(prin, activeRate, Math.max(1, tenureMonths - m + 1), year, monthIndex, requestedEmiDay, accruedInterest);
       }
       resetApplied = `ROI → ${activeRate.toFixed(2)}%${ev.note ? ` (${ev.note})` : ""}`;
     }
@@ -316,7 +317,7 @@ function simulateNonOd(state) {
         const nextDate = new Date(Date.UTC(year, monthIndex + 1, 1));
         activeEmi = calcNonOdEmi(
           prin, activeRate, Math.max(1, tenureMonths - m),
-          nextDate.getUTCFullYear(), nextDate.getUTCMonth(), requestedEmiDay
+          nextDate.getUTCFullYear(), nextDate.getUTCMonth(), requestedEmiDay, accruedInterest
         );
       }
       const eventLabel = `${monthLabel(m, state.startYear, state.startMonth)} #${m}`;
