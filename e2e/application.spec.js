@@ -11,6 +11,8 @@ test.beforeEach(async ({ page }) => {
 
 async function fillScenario(page) {
   await page.goto("/");
+  // This shared fixture configures an OD scenario; fresh app default is Non-OD.
+  await page.locator("#facilityType").selectOption("OD");
   await page.locator("#principal").fill("135000000");
   await page.locator("#tenureYears").fill("27");
   await page.locator("#startYear").fill("2028");
@@ -47,12 +49,36 @@ function parseCsv(text) {
 
 test("fresh load is blank and has no sample ledger or saved sessions", async ({ page }) => {
   await page.goto("/");
+  await expect(page.locator("#facilityType")).toHaveValue("NON_OD");
+  await expect(page.locator("#odControlsCard")).toBeHidden();
+  await expect(page.locator("#nonOdControlsCard")).toBeVisible();
   for (const id of ["principal", "tenureYears", "startYear", "startMonth", "initialRate", "initialOdBalance", "baseOdDeposit"]) {
     await expect(page.locator("#" + id)).toHaveValue("");
   }
   await expect(page.locator("#ledgerBody")).toContainText("No schedule rows yet");
   await expect(page.locator("#savedSessionsList")).toContainText("No saved sessions yet");
   await expect(page.locator("#chartSvg path")).toHaveCount(0);
+});
+
+test("Non-OD is the fresh and reset default while OD remains selectable", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#facilityType")).toHaveValue("NON_OD");
+  await expect(page.locator("#odControlsCard")).toBeHidden();
+  await expect(page.locator("#nonOdControlsCard")).toBeVisible();
+
+  // The user can still switch to OD and receives the OD-specific controls.
+  await page.locator("#facilityType").selectOption("OD");
+  await expect(page.locator("#facilityType")).toHaveValue("OD");
+  await expect(page.locator("#odControlsCard")).toBeVisible();
+  await expect(page.locator("#nonOdControlsCard")).toBeHidden();
+
+  // Reset returns to the requested Non-OD default.
+  await page.locator("#btnResetDefaults").click();
+  await expect(page.locator("#facilityType")).toHaveValue("NON_OD");
+  await expect(page.locator("#odControlsCard")).toBeHidden();
+  await expect(page.locator("#nonOdControlsCard")).toBeVisible();
+  await expect(page.locator("#principal")).toHaveValue("");
+  await expect(page.locator("#ledgerBody")).toContainText("No schedule rows yet");
 });
 
 test("browser saved sessions persist across reload and restore the saved calculator state", async ({ page }) => {
@@ -82,9 +108,14 @@ test("manual EMI waits for Calculate and reports zero months saved without OD pa
   await page.locator("#initialRate").fill("8.4");
   await page.locator("#autoCalcEmi").uncheck();
   await page.locator("#customEmi").fill("100000");
-  await page.locator("#initialOdBalance").fill("0");
-  await page.locator("#baseOdDeposit").fill("0");
-  await page.locator("#trancheSize").fill("0");
+  // This is a Non-OD scenario under the new fresh-load default. Explicitly
+  // disable savings-driven prepayments instead of interacting with hidden OD fields.
+  await page.locator("#initialSavings").fill("0");
+  await page.locator("#monthlySavings").fill("0");
+  await page.locator("#prepaymentTarget").fill("0");
+  await page.locator("#prepaymentIntervalMonths").fill("0");
+  await page.locator("#savingsReserve").fill("0");
+  await page.locator("#maxPrepayments").fill("0");
   await expect(page.locator("#ledgerBody")).toContainText("No schedule rows yet");
   await page.locator("#btnCalculate").click();
   await expect(page.locator("#kpiRow")).toContainText("₹1,00,000");
@@ -338,6 +369,8 @@ test("Non-OD saved session and JSON backup preserve facility inputs and restore 
 
 test("switching facility modes preserves independent OD and Non-OD inputs and calculations", async ({ page }) => {
   await page.goto("/");
+  // Begin the OD half of this round-trip test explicitly; the fresh default is Non-OD.
+  await page.locator("#facilityType").selectOption("OD");
   await page.locator("#principal").fill("3000000");
   await page.locator("#tenureYears").fill("10");
   await page.locator("#startYear").fill("2028");

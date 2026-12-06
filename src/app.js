@@ -14,7 +14,11 @@ import {
   simulate
 } from "./core/loan-engine.js";
 
-let state = createFreshDefaultState();
+function createFreshApplicationState() {
+  return { ...createFreshDefaultState(), facilityType: "NON_OD" };
+}
+
+let state = createFreshApplicationState();
 let nextResetId = 1;
 let lastSimulation = null;
 let lastCalculatedState = null;
@@ -746,7 +750,7 @@ function renderResetEvents() {
 }
 
 function syncInputsFromState() {
-  document.getElementById("facilityType").value = state.facilityType || "OD";
+  document.getElementById("facilityType").value = state.facilityType || "NON_OD";
   document.getElementById("initialSavings").value = state.initialSavings ?? "";
   document.getElementById("monthlySavings").value = state.monthlySavings ?? "";
   document.getElementById("savingsStartMonth").value = state.savingsStartMonth ?? 1;
@@ -796,7 +800,7 @@ function syncInputsFromState() {
 }
 
 function resetEverythingToDefaults(statusNote = "") {
-  state = createFreshDefaultState();
+  state = createFreshApplicationState();
   lastSimulation = null;
   lastCalculatedState = null;
   nextResetId = 1;
