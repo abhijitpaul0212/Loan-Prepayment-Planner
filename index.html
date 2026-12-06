@@ -89,11 +89,11 @@
 
       <div class="card">
         <h2>
-          <span>2. Repo-Linked ROI Resets (n Events)</span>
+          <span>2. Planned Interest Rate Changes (n Events)</span>
           <button type="button" id="btnAddReset" class="primary">+ Add Reset</button>
         </h2>
         <div class="field">
-          <label><span>Rate Hike / Cut Behavior</span></label>
+          <label><span>Rate-change response</span></label>
           <select id="roiResetMode" autocomplete="off">
             <option value="keep_emi_adjust_tenure">Keep EMI Fixed Initially (Extend/Cut Tenure)</option>
             <option value="recalc_emi">Recalculate EMI on Remaining Tenure at Reset</option>
@@ -131,9 +131,9 @@
           </div>
         </div>
         <div class="field">
-          <label><span>OD Interest Offset Mode</span></label>
+          <label><span>OD interest modeling</span></label>
           <select id="odOffsetMode" autocomplete="off">
-            <option value="offset_interest">OD Balance Offsets Loan Interest (MaxGain Style)</option>
+            <option value="offset_interest">OD balance offsets daily interest (net-balance assumption)</option>
             <option value="separate_pool">Separate Savings Pool (No Interest Offset Until Sweep)</option>
           </select>
         </div>
@@ -153,7 +153,7 @@
           <div class="hint">Each tranche fires whenever sweepable OD (OD − Buffer) reaches Tranche Size and remaining principal exceeds 0.</div>
         </div>
         <div class="field">
-          <label><span>Post-Tranche Bank Restructuring</span></label>
+          <label><span>After-sweep repayment plan</span></label>
           <select id="restructureMode" autocomplete="off">
             <option value="reduce_emi">Recalculate &amp; Reduce EMI (Keep Remaining Tenure)</option>
             <option value="reduce_tenure">Keep EMI Unchanged &amp; Compress Tenure</option>
@@ -292,13 +292,13 @@
         <h2>Dropdown Options Logic Guide</h2>
         <div class="guide-grid">
           <div class="guide-item">
-            <b>Rate Hike / Cut Behavior:</b> <i>Keep EMI Fixed Initially</i> holds EMI constant on ROI resets (extending/shortening tenure), stepping up EMI only if interest exceeds EMI. <i>Recalculate EMI</i> recomputes EMI on reset month from remaining principal &amp; months.
+            <b>Rate-change response:</b> <i>Keep EMI Fixed Initially</i> holds EMI constant on ROI resets (extending/shortening tenure), stepping up EMI only if interest exceeds EMI. <i>Recalculate EMI</i> recomputes EMI on reset month from remaining principal &amp; months.
           </div>
           <div class="guide-item">
             <b>OD Interest Offset Mode:</b> <i>OD Balance Offsets Loan Interest</i> accrues interest daily on <code>max(0, Principal − OD)</code>. <i>Separate Savings Pool</i> accrues daily interest on full principal until a tranche sweep or payoff reduces principal.
           </div>
           <div class="guide-item">
-            <b>Post-Tranche Bank Restructuring:</b> <i>Recalculate &amp; Reduce EMI</i> lowers EMI after a sweep over remaining months. <i>Keep EMI Unchanged &amp; Compress Tenure</i> keeps EMI fixed so extra principal clears the loan earlier.
+            <b>After-sweep repayment plan:</b> <i>Recalculate &amp; Reduce EMI</i> lowers EMI after a sweep over remaining months. <i>Keep EMI Unchanged &amp; Compress Tenure</i> keeps EMI fixed so extra principal clears the loan earlier.
           </div>
           <div class="guide-item">
             <b>Ledger Filter:</b> <i>All Months</i> shows every month until payoff; <i>Tranche &amp; Restructure Months Only</i> isolates sweep/payoff rows; <i>ROI Reset Months Only</i> shows months where a configured rate reset takes effect.
