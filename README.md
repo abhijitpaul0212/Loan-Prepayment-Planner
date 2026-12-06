@@ -1,8 +1,8 @@
-# Loan Prepayment Planner
+# Loan Prepayment Planning Simulator
 
-A browser-based loan and overdraft (OD) prepayment simulator. Model a repayment schedule, compare it with a no-OD baseline, test rate changes and monthly cash-flow variations, plan OD-funded principal sweeps, and inspect or export the resulting month-by-month ledger.
+A browser-based, scenario-based **loan prepayment planning simulator** for OD and Non-OD loans. Compare hypothetical repayment plans, model planned savings and OD offsets, test user-entered rate changes, and inspect or export a month-by-month projected ledger.
 
-The application is a client-side planning tool. It does not connect to a bank, fetch live repo rates, initiate payments, or provide a loan approval or offer.
+**Scope and limitation:** this is a planning simulator only. It does not connect to a bank, fetch live repo or lender rates, read bank transactions, initiate payments, monitor actual repayments, or track changes in a user's behaviour. Results are estimates from the inputs and conventions described here; they are not bank statements, payoff quotes, lender-certified calculations, or guarantees. Actual lender outcomes may differ because of loan-specific day-count conventions, posting dates, rests, rounding, fees, reset rules, and prepayment conditions. Users should verify actual amounts and terms with their lender before acting.
 
 ## Feature overview
 
@@ -13,7 +13,8 @@ The application is a client-side planning tool. It does not connect to a bank, f
   - The loan starts on day 1 of the selected start month.
   - If a chosen day does not exist in a month, that event is moved to the month's last day.
   - Blank deposit-day and EMI-day fields use day 1 and day 5 respectively.
-- Use an automatically calculated EMI based on principal, rate, and tenure, or switch off Auto-calculate EMI and enter a contractual monthly EMI.
+- Use an automatically calculated EMI based on principal, rate, tenure, start calendar, and EMI day, or switch off Auto-calculate EMI and enter a hypothetical/contractual monthly EMI.
+- OD and Non-OD automatic EMI use the same date-aware solver based on the simulator's Actual/Actual daily accrual and selected EMI day. The solver makes the modeled no-prepayment schedule amortize over the contractual payment count under those assumptions; it is not a lender-issued EMI quote.
 - The manual EMI is used for both the OD scenario and the independent no-OD comparison baseline.
 - Amounts are displayed in Indian rupees, using lakh notation below ₹1 crore and crore notation from ₹1 crore.
 
@@ -69,7 +70,8 @@ Choose how the OD balance affects interest:
 - Select **Calculate** to validate the required inputs and generate the current result.
 - The Calculate status indicates whether results are current or need recalculation.
 - The KPI summary reports modeled payoff timing, months saved, EMI, OD balance, interest, and comparison/savings measures.
-- The comparison baseline is simulated independently using the effective starting principal, initial ROI, same calendar and EMI day, and the same contractual EMI. It excludes OD offsets/deposits, scheduled ROI resets, and tranche sweeps.
+- Each facility's comparison baseline is simulated independently using the effective starting principal, initial ROI, same calendar and EMI day, and the same starting EMI policy. It excludes OD offsets/deposits, planned savings/prepayments, scheduled ROI resets, and tranche sweeps.
+- The ledger can extend up to 120 months beyond the entered tenure to show a delayed payoff. If the balance remains outstanding at that limit, payoff is explicitly reported as not reached rather than treating the horizon as payoff.
 - Interest savings compare total daily interest accrued in the OD scenario against total daily interest accrued in that baseline. This is accrued-interest comparison, not merely the interest portion settled by EMI.
 
 ### 8. Chart and month-by-month ledger
@@ -108,15 +110,19 @@ Choose how the OD balance affects interest:
 - No sample loan scenario or sample ROI resets/month overrides are preloaded.
 - Use **Reset** to clear the current inputs, rate-reset events, and month overrides and return to the blank starting state.
 
-## Calculation conventions
+## Calculation conventions and planning-only interpretation
 
-- Daily interest accrues using actual/actual day count: 365 days in a normal year and 366 days in a leap year.
+- Daily interest accrues using the simulator's Actual/Actual convention: 365 days in a normal year and 366 days in a leap year. This is a selected modeling convention, not a claim that every Indian lender uses it.
 - On a deposit day, the OD deposit is credited before that day's interest is calculated.
 - Daily interest is accrued before the EMI is applied on the EMI day.
 - The initial loan date is day 1 of the selected start month.
 - Deposit and EMI days are independently clamped to the last day of shorter months.
 - The OD scenario stops adding deposits after payoff; the independent baseline continues to its own payoff for a fair comparison.
 - When the loan principal is fully repaid, small floating-point residue is normalized to zero to prevent later deposits.
+- Automatic EMI is solved by iterating the exact calendar and daily-accrual/payment sequence used by the Non-OD schedule. OD uses that same starting EMI solver; the OD offset changes modeled interest, not the starting contractual EMI.
+- Interest is modeled on outstanding principal for Non-OD. For OD, the selected offset mode applies the OD balance to the daily interest-bearing balance. OD deposits are credited on the configured day before that day's interest accrual; EMI is applied after that day's interest accrual.
+- The simulator's posting order, rate-reset effective dates, month-end prepayment timing, reserve treatment, and rounding are assumptions. Confirm the equivalent treatment in the actual loan agreement before using a projected amount as an action amount.
+- All savings, deposits, rate resets, custom EMI values, and prepayments are user-entered scenario assumptions. The app does not infer or update them from observed user behaviour.
 
 ## Requirements
 
