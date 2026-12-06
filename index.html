@@ -3,16 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="Model loan prepayments, OD deposits, tranche sweeps and ROI resets." />
-  <title>Loan Prepayment Planner</title>
+  <meta name="description" content="A scenario-based loan prepayment planning simulator for OD and Non-OD loans. Estimate outcomes using clearly stated assumptions." />
+  <title>Loan Prepayment Planning Simulator</title>
   <link rel="stylesheet" href="./src/styles.css" />
 </head>
 <body>
 <div class="container">
   <header>
     <div>
-      <h1>   Loan Prepayment Planner   </h1>
-      <p>Model multi-event repo-linked ROI resets, monthly OD surplus deposits, repeated tranche sweeps, and bank-style loan restructuring</p>
+      <h1>Loan Prepayment Planning Simulator</h1>
+      <p>Explore planned prepayments and OD cash-flow scenarios using transparent, date-aware calculation assumptions.</p>
     </div>
     <div class="btn-group">
       <button type="button" id="btnSaveSessionHeader" class="primary">Save Session</button>
@@ -23,6 +23,7 @@
   </header>
 
   <div id="calculationStatus" class="hint" role="status" aria-live="polite">Enter your inputs, then click Calculate.</div>
+  <div class="note-box planning-disclaimer" role="note"><b>Planning simulator only:</b> Results are estimates for comparing hypothetical repayment plans. This app does not connect to your lender, monitor actual repayments, fetch live rates, or track changes in your financial behaviour. It is not a bank statement, payoff quote, or guarantee of lender calculations. Actual amounts can differ due to your loan agreement, bank day-count and rounding rules, posting dates, charges, rate changes and prepayment conditions. Confirm figures with your lender before acting.</div>
   <div class="kpis" id="kpiRow"></div>
 
   <div class="grid-main">
@@ -75,7 +76,7 @@
             <input type="number" id="emiDay" step="1" min="1" max="31" placeholder="Default: 5" autocomplete="off" />
           </div>
         </div>
-        <div class="hint" style="margin-top:-7px; margin-bottom:10px;">The loan starts on day 1 of the selected start month. If a selected day does not exist in a month, the event occurs on that month's last day. Leave either field blank to use its default.</div>
+        <div class="hint" style="margin-top:-7px; margin-bottom:10px;">The loan starts on day 1 of the selected start month. If a selected day does not exist in a month, the event occurs on that month's last day. Leave either field blank to use its default. EMI is solved against the same Actual/Actual daily-accrual calendar used by both OD and Non-OD schedules.</div>
         <div class="field">
           <label><span>Base Monthly EMI (₹)</span><span id="lblComputedEmi" class="hint"></span></label>
           <input type="number" id="customEmi" step="100" min="0" placeholder="Auto or enter EMI" autocomplete="off" />
@@ -88,17 +89,18 @@
 
       <div class="card">
         <h2>
-          <span>2. Repo-Linked ROI Resets (n Events)</span>
+          <span>2. Planned Interest Rate Changes (n Events)</span>
           <button type="button" id="btnAddReset" class="primary">+ Add Reset</button>
         </h2>
         <div class="field">
-          <label><span>Rate Hike / Cut Behavior</span></label>
+          <label><span>Rate-change response</span></label>
           <select id="roiResetMode" autocomplete="off">
             <option value="keep_emi_adjust_tenure">Keep EMI Fixed Initially (Extend/Cut Tenure)</option>
             <option value="recalc_emi">Recalculate EMI on Remaining Tenure at Reset</option>
           </select>
           <div class="hint">If accrued interest exceeds the scheduled EMI on its payment date, EMI steps up to cover interest + minimum principal.</div>
         </div>
+        <div class="hint">Each planned rate change takes effect from day 1 of its selected month. Rates are user-entered scenario assumptions; no live repo or lender rates are fetched.</div>
         <div id="resetEventsList" class="reset-list"></div>
       </div>
 
@@ -130,9 +132,9 @@
           </div>
         </div>
         <div class="field">
-          <label><span>OD Interest Offset Mode</span></label>
+          <label><span>OD interest modeling</span></label>
           <select id="odOffsetMode" autocomplete="off">
-            <option value="offset_interest">OD Balance Offsets Loan Interest (MaxGain Style)</option>
+            <option value="offset_interest">OD balance offsets daily interest (net-balance assumption)</option>
             <option value="separate_pool">Separate Savings Pool (No Interest Offset Until Sweep)</option>
           </select>
         </div>
@@ -152,7 +154,7 @@
           <div class="hint">Each tranche fires whenever sweepable OD (OD − Buffer) reaches Tranche Size and remaining principal exceeds 0.</div>
         </div>
         <div class="field">
-          <label><span>Post-Tranche Bank Restructuring</span></label>
+          <label><span>After-sweep repayment plan</span></label>
           <select id="restructureMode" autocomplete="off">
             <option value="reduce_emi">Recalculate &amp; Reduce EMI (Keep Remaining Tenure)</option>
             <option value="reduce_tenure">Keep EMI Unchanged &amp; Compress Tenure</option>
@@ -263,7 +265,7 @@
             <button type="button" id="btnClearOverrides" class="danger-outline">Clear Month Overrides</button>
           </div>
         </div>
-        <div class="note-box" role="note">Current Month Interest Accrued is the full month’s daily interest. Interest Paid is the portion of accumulated interest settled by this month’s EMI. Closing Accrued Interest is unpaid interest carried into the next month. Principal Amortization is the EMI amount applied to principal.</div>
+        <div class="note-box" role="note">Planning ledger: current-month interest is the full modeled daily accrual; interest paid is the portion settled by EMI; closing accrued interest is unpaid interest carried forward. Principal amortization is the EMI amount applied to principal. Posting order and rounding may differ from your lender.</div>
         <div class="table-wrap" id="ledgerTableWrap">
           <table>
             <thead>
@@ -291,13 +293,13 @@
         <h2>Dropdown Options Logic Guide</h2>
         <div class="guide-grid">
           <div class="guide-item">
-            <b>Rate Hike / Cut Behavior:</b> <i>Keep EMI Fixed Initially</i> holds EMI constant on ROI resets (extending/shortening tenure), stepping up EMI only if interest exceeds EMI. <i>Recalculate EMI</i> recomputes EMI on reset month from remaining principal &amp; months.
+            <b>Rate-change response:</b> <i>Keep EMI Fixed Initially</i> holds EMI constant on ROI resets (extending/shortening tenure), stepping up EMI only if interest exceeds EMI. <i>Recalculate EMI</i> recomputes EMI on reset month from remaining principal &amp; months.
           </div>
           <div class="guide-item">
             <b>OD Interest Offset Mode:</b> <i>OD Balance Offsets Loan Interest</i> accrues interest daily on <code>max(0, Principal − OD)</code>. <i>Separate Savings Pool</i> accrues daily interest on full principal until a tranche sweep or payoff reduces principal.
           </div>
           <div class="guide-item">
-            <b>Post-Tranche Bank Restructuring:</b> <i>Recalculate &amp; Reduce EMI</i> lowers EMI after a sweep over remaining months. <i>Keep EMI Unchanged &amp; Compress Tenure</i> keeps EMI fixed so extra principal clears the loan earlier.
+            <b>After-sweep repayment plan:</b> <i>Recalculate &amp; Reduce EMI</i> lowers EMI after a sweep over remaining months. <i>Keep EMI Unchanged &amp; Compress Tenure</i> keeps EMI fixed so extra principal clears the loan earlier.
           </div>
           <div class="guide-item">
             <b>Ledger Filter:</b> <i>All Months</i> shows every month until payoff; <i>Tranche &amp; Restructure Months Only</i> isolates sweep/payoff rows; <i>ROI Reset Months Only</i> shows months where a configured rate reset takes effect.

@@ -9,7 +9,7 @@ import {
   fmtLakhs,
   fmtCroresOrLakhs,
   formatElapsedYM,
-  calcEmi,
+  calcDateAwareEmi,
   monthLabel,
   simulate
 } from "./core/loan-engine.js";
@@ -159,7 +159,7 @@ function buildSessionEntry(sim, customTitle = "") {
       payoffSummary: sim.rows.length
         ? (String(sim.payoffMonthYear || "").endsWith("m+")
           ? `${sim.rows.length}m simulated • Payoff not reached`
-          : `${formatElapsedYM(sim.payoffElapsedMonths)} elapsed • ${sim.payoffMonths} payment periods • Saved ${formatElapsedYM(sim.monthsSaved)}`)
+          : `${formatElapsedYM(sim.payoffElapsedMonths)} elapsed • ${sim.payoffMonths} payment periods • ${sim.basePayoffMonths > 0 ? `Saved ${formatElapsedYM(sim.monthsSaved)}` : "Baseline payoff not reached within simulation window"}`)
         : "No loan details entered",
       interestSavedText: `${fmtCroresOrLakhs(sim.interestSaved)} saved`,
       interestPaidText: `Paid: ${fmtCroresOrLakhs(sim.totalInterest)} vs. ${fmtCroresOrLakhs(sim.baseTotalInterest)} base`,
@@ -503,7 +503,7 @@ function renderKpis(sim) {
       label: "Payoff Month / Years",
       val: hasLoan ? sim.payoffMonthYear : "—",
       sub: hasLoan
-        ? (payoffNotReached ? `${sim.rows.length}m simulated • Payoff not reached` : `${formatElapsedYM(sim.payoffElapsedMonths)} elapsed • ${sim.payoffMonths} payment periods • Saved ${formatElapsedYM(sim.monthsSaved)}`)
+        ? (payoffNotReached ? `${sim.rows.length}m simulated • Payoff not reached` : `${formatElapsedYM(sim.payoffElapsedMonths)} elapsed • ${sim.payoffMonths} payment periods • ${sim.basePayoffMonths > 0 ? `Saved ${formatElapsedYM(sim.monthsSaved)}` : "Baseline payoff not reached within simulation window"}`)
         : "Enter Principal, Tenure & ROI",
       cls: hasLoan ? "info" : ""
     },
@@ -813,7 +813,20 @@ function refreshAll(rerenderResets = false) {
   const rawInitOd = numOrZero(state.initialOdBalance);
   const netMode = state.initialOdAccountingMode === "net_disbursement" || (!state.initialOdAccountingMode && state.deductInitialOdFromPrincipal);
   const draftInitPrin = Math.max(0, rawPrin - (netMode ? rawInitOd : 0));
-  const sim = { initPrin: draftInitPrin, computedBaseEmi: calcEmi(draftInitPrin, numOrZero(state.initialRate), numOrZero(state.tenureYears) * 12) };
+  const startYear = Math.round(numOrZero(state.startYear)) || 2001;
+  const startMonth = Math.round(numOrZero(state.startMonth));
+  const startMonthIndex = startMonth >= 1 && startMonth <= 12 ? startMonth - 1 : 0;
+  const sim = {
+    initPrin: draftInitPrin,
+    computedBaseEmi: calcDateAwareEmi(
+      draftInitPrin,
+      numOrZero(state.initialRate),
+      numOrZero(state.tenureYears) * 12,
+      startYear,
+      startMonthIndex,
+      Math.round(numOrZero(state.emiDay)) || 5
+    )
+  };
 
   document.getElementById("lblPrincipal").textContent = rawPrin > 0 ? fmtLakhs(rawPrin) : "";
   document.getElementById("lblInitialOd").textContent = rawInitOd > 0 ? fmtLakhs(rawInitOd) : "";
