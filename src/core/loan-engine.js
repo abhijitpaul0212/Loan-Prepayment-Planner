@@ -148,6 +148,9 @@ function calcNonOdEmi(principal, annualRate, months, firstYear, firstMonthIndex,
           const principalPaid = Math.min(balance, Math.max(0, payment - interestPaid));
           balance = Math.max(0, balance - principalPaid);
           if (balance < 1e-8) balance = 0;
+          // Measure the contractual balance immediately after the final EMI;
+          // do not accrue interest for days after that payment.
+          if (offset === paymentMonths - 1) return balance + accrued;
         }
       }
     }
@@ -159,7 +162,7 @@ function calcNonOdEmi(principal, annualRate, months, firstYear, firstMonthIndex,
   while (remainingBalance(high) > 0 && high < Number.MAX_SAFE_INTEGER / 2) high *= 2;
   for (let i = 0; i < 80; i++) {
     const mid = (low + high) / 2;
-    if (remainingBalance(mid) > 1e-7) low = mid;
+    if (remainingBalance(mid) > 1e-10) low = mid;
     else high = mid;
   }
   return high;
