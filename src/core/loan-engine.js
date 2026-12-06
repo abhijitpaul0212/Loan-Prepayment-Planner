@@ -122,7 +122,7 @@ function applyEmi({ principal, accruedInterest, activeEmi, roiResetMode }) {
 }
 
 
-function calcNonOdEmi(principal, annualRate, months, firstYear, firstMonthIndex, emiDay, openingAccruedInterest = 0) {
+export function calcDateAwareEmi(principal, annualRate, months, firstYear, firstMonthIndex, emiDay, openingAccruedInterest = 0) {
   const paymentMonths = Math.max(1, Math.round(months));
   const openingPrincipal = Math.max(0, Number(principal) || 0);
   const openingAccrued = Math.max(0, Number(openingAccruedInterest) || 0);
@@ -191,7 +191,7 @@ function simulateNonOd(state) {
     };
   }
   const maxSimulationMonths = tenureMonths + 120;
-  const computedBaseEmi = calcNonOdEmi(initPrin, initRate, tenureMonths, startYear, startMonthIndex, requestedEmiDay);
+  const computedBaseEmi = calcDateAwareEmi(initPrin, initRate, tenureMonths, startYear, startMonthIndex, requestedEmiDay);
   const initialEmi = state.autoCalcEmi
     ? computedBaseEmi
     : (numOrZero(state.customEmi) > 0 ? numOrZero(state.customEmi) : computedBaseEmi);
@@ -244,7 +244,7 @@ function simulateNonOd(state) {
       const ev = resetMap.get(m);
       activeRate = Math.max(0, numOrZero(ev.newRate));
       if (state.roiResetMode === "recalc_emi" && prin > 0) {
-        activeEmi = calcNonOdEmi(prin, activeRate, Math.max(1, tenureMonths - m + 1), year, monthIndex, requestedEmiDay, accruedInterest);
+        activeEmi = calcDateAwareEmi(prin, activeRate, Math.max(1, tenureMonths - m + 1), year, monthIndex, requestedEmiDay, accruedInterest);
       }
       resetApplied = `ROI → ${activeRate.toFixed(2)}%${ev.note ? ` (${ev.note})` : ""}`;
     }
@@ -315,7 +315,7 @@ function simulateNonOd(state) {
       if (prin === 0) activeEmi = 0;
       else if (state.restructureMode === "reduce_emi") {
         const nextDate = new Date(Date.UTC(year, monthIndex + 1, 1));
-        activeEmi = calcNonOdEmi(
+        activeEmi = calcDateAwareEmi(
           prin, activeRate, Math.max(1, tenureMonths - m),
           nextDate.getUTCFullYear(), nextDate.getUTCMonth(), requestedEmiDay, accruedInterest
         );
@@ -361,10 +361,15 @@ function simulateNonOd(state) {
       baseAccrued += interest;
       baseTotalInterest += interest;
       if (day === emiDay) {
-        const interestPaid = Math.min(baseAccrued, initialEmi);
-        const principalPaid = Math.min(basePrin, Math.max(0, initialEmi - interestPaid));
-        baseAccrued = Math.max(0, baseAccrued - interestPaid);
-        basePrin = Math.max(0, basePrin - principalPaid);
+        const baselinePayment = applyEmi({
+          principal: basePrin,
+          accruedInterest: baseAccrued,
+          activeEmi: baseActiveEmi,
+          roiResetMode: state.roiResetMode
+        });
+        baseActiveEmi = baselinePayment.activeEmi;
+        baseAccrued = baselinePayment.accruedInterest;
+        basePrin = Math.max(0, basePrin - baselinePayment.principalPaid);
       }
     }
     if (rows[m - 1]) rows[m - 1].baseClosingPrin = basePrin;
@@ -407,7 +412,21 @@ export function simulate(state) {
     };
   }
 
-  const computedBaseEmi = calcEmi(initPrin, initRate, totalTenureMonths);
+  // OD and Non-OD use the same contractual EMI solver: daily Actual/Actual
+  // accrual over the entered calendar and the selected EMI day. OD offsets
+  // affect accrued interest, not the contractual starting EMI.
+  const enteredYear = Math.round(numOrZero(state.startYear));
+  const enteredMonth = Math.round(numOrZero(state.startMonth));
+  const startYear = enteredYear >= 1 ? enteredYear : 2001;
+  const startMonthIndex = enteredMonth >= 1 && enteredMonth <= 12 ? enteredMonth - 1 : 0;
+  const depositDay = numOrZero(state.depositDay) || 1;
+  const emiDay = numOrZero(state.emiDay) || 5;
+  const requestedEmiDay = Math.round(emiDay) || 5;
+  const maxSimulationMonths = totalTenureMonths + 120;
+
+  const computedBaseEmi = calcDateAwareEmi(
+    initPrin, initRate, totalTenureMonths, startYear, startMonthIndex, requestedEmiDay
+  );
   const customEmiVal = numOrZero(state.customEmi);
   const initialEmi = state.autoCalcEmi
     ? computedBaseEmi
@@ -422,18 +441,9 @@ export function simulate(state) {
     }
   });
 
-  // Existing inputs only capture year and month, so the loan starts on day 1.
-  // A deterministic fallback calendar keeps calculations usable when dates are omitted.
-  const enteredYear = Math.round(numOrZero(state.startYear));
-  const enteredMonth = Math.round(numOrZero(state.startMonth));
-  const startYear = enteredYear >= 1 ? enteredYear : 2001;
-  const startMonthIndex = enteredMonth >= 1 && enteredMonth <= 12 ? enteredMonth - 1 : 0;
-  const depositDay = numOrZero(state.depositDay) || 1;
-  const emiDay = numOrZero(state.emiDay) || 5;
-
   let prin = initPrin;
   let basePrin = initPrin;
-  let basePayoffMonths = totalTenureMonths;
+  let basePayoffMonths = maxSimulationMonths;
   let activeRate = initRate;
   const netDisbursementMode = state.initialOdAccountingMode === "net_disbursement" || (!state.initialOdAccountingMode && state.deductInitialOdFromPrincipal);
   // In net-disbursement mode the opening OD funds have already reduced the loan
@@ -441,6 +451,7 @@ export function simulate(state) {
   let curOd = netDisbursementMode ? 0 : initialOd;
   let accruedInterest = 0;
   let baseAccruedInterest = 0;
+  let baseActiveEmi = initialEmi;
   let trancheCount = 0;
   let totalInterest = 0;
   let baseTotalInterest = 0;
@@ -452,7 +463,7 @@ export function simulate(state) {
   const trancheThreshold = Math.max(0, numOrZero(state.trancheSize));
   const buffer = Math.max(0, numOrZero(state.minOdBuffer));
 
-  for (let m = 1; m <= totalTenureMonths; m++) {
+  for (let m = 1; m <= maxSimulationMonths && prin > 0; m++) {
     const monthDate = new Date(Date.UTC(startYear, startMonthIndex + m - 1, 1));
     const year = monthDate.getUTCFullYear();
     const monthIndex = monthDate.getUTCMonth();
@@ -468,7 +479,9 @@ export function simulate(state) {
       activeRate = Math.max(0, numOrZero(ev.newRate));
       const remainingMonths = Math.max(1, totalTenureMonths - m + 1);
       if (state.roiResetMode === "recalc_emi" && prin > 0) {
-        activeEmi = calcEmi(prin, activeRate, remainingMonths);
+        activeEmi = calcDateAwareEmi(
+          prin, activeRate, remainingMonths, year, monthIndex, requestedEmiDay, accruedInterest
+        );
       }
       resetApplied = `ROI → ${activeRate.toFixed(2)}%${ev.note ? ` (${ev.note})` : ""}`;
     }
@@ -539,7 +552,11 @@ export function simulate(state) {
         activeEmi = 0;
         trancheActions.push(`Tranche #${trancheCount} ${fmtLakhs(sweptAmt)} swept → Loan Cleared`);
       } else if (state.restructureMode === "reduce_emi") {
-        activeEmi = calcEmi(prin, activeRate, remainingMonthsAfter);
+        const nextDate = new Date(Date.UTC(year, monthIndex + 1, 1));
+        activeEmi = calcDateAwareEmi(
+          prin, activeRate, remainingMonthsAfter,
+          nextDate.getUTCFullYear(), nextDate.getUTCMonth(), requestedEmiDay, accruedInterest
+        );
         trancheActions.push(`Tranche #${trancheCount} ${fmtLakhs(sweptAmt)} swept → EMI cut to ${fmtINR(activeEmi)} (${remainingMonthsAfter}m)`);
       } else {
         trancheActions.push(`Tranche #${trancheCount} ${fmtLakhs(sweptAmt)} swept → Tenure compressed (EMI ${fmtINR(activeEmi)})`);
@@ -596,7 +613,7 @@ export function simulate(state) {
   }
 
   // Run the baseline independently to its own payoff, not the OD scenario's payoff.
-  for (let m = 1; m <= totalTenureMonths && basePrin > 0; m++) {
+  for (let m = 1; m <= maxSimulationMonths && basePrin > 0; m++) {
     const monthDate = new Date(Date.UTC(startYear, startMonthIndex + m - 1, 1));
     const year = monthDate.getUTCFullYear();
     const monthLength = daysInMonth(year, monthDate.getUTCMonth());
@@ -610,11 +627,15 @@ export function simulate(state) {
       if (day === actualEmiDay) {
         // Baseline uses the same contractual EMI as the OD scenario. When Auto EMI
         // is OFF, compare against the user's entered EMI, not the computed suggestion.
-        const baselineEmi = initialEmi;
-        const interestPaid = Math.min(baseAccruedInterest, baselineEmi);
-        const principalPaid = Math.min(basePrin, Math.max(0, baselineEmi - interestPaid));
-        baseAccruedInterest = Math.max(0, baseAccruedInterest - interestPaid);
-        basePrin = Math.max(0, basePrin - principalPaid);
+        const baselinePayment = applyEmi({
+          principal: basePrin,
+          accruedInterest: baseAccruedInterest,
+          activeEmi: baseActiveEmi,
+          roiResetMode: state.roiResetMode
+        });
+        baseActiveEmi = baselinePayment.activeEmi;
+        baseAccruedInterest = baselinePayment.accruedInterest;
+        basePrin = Math.max(0, basePrin - baselinePayment.principalPaid);
       }
     }
 
@@ -624,8 +645,8 @@ export function simulate(state) {
   }
 
   const payoffMonthRow = rows.find(row => row.closingPrin <= 0);
-  const payoffMonths = payoffMonthRow ? payoffMonthRow.monthIndex : totalTenureMonths;
-  const payoffMonthYear = payoffMonthRow ? payoffMonthRow.ymLabel : `${totalTenureMonths}m+`;
+  const payoffMonths = payoffMonthRow ? payoffMonthRow.monthIndex : 0;
+  const payoffMonthYear = payoffMonthRow ? payoffMonthRow.ymLabel : `${maxSimulationMonths}m+`;
   const payoffElapsedMonths = payoffMonthRow
     ? elapsedMonthsFromPaymentPeriods(startYear, enteredMonth, payoffMonths)
     : 0;
