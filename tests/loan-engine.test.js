@@ -36,6 +36,50 @@ test("empty loan inputs produce an empty ledger", () => {
   assert.equal(result.finalPrin, 0);
 });
 
+
+test("Non-OD automatic EMI follows actual/actual daily accrual and pays off on the contracted final period", () => {
+  const state = createFreshDefaultState();
+  Object.assign(state, {
+    facilityType: "NON_OD",
+    principal: 13_500_000,
+    tenureYears: 27,
+    startYear: 2028,
+    startMonth: 1,
+    initialRate: 8.5,
+    autoCalcEmi: true,
+    initialSavings: 0,
+    monthlySavings: 0,
+    prepaymentTarget: 0,
+    prepaymentIntervalMonths: 0,
+    savingsReserve: 0,
+    emiDay: 5
+  });
+  const result = simulate(state);
+  assert.equal(result.payoffMonths, 324);
+  assert.equal(result.basePayoffMonths, 324);
+  assert.equal(result.finalPrin, 0);
+  assert.equal(result.finalEmi, 0);
+  assert.ok(Math.abs(result.totalInterest - result.baseTotalInterest) < 1e-6);
+});
+
+test("OD automatic EMI continues using the existing monthly EMI formula", () => {
+  const state = createFreshDefaultState();
+  Object.assign(state, {
+    facilityType: "OD",
+    principal: 13_500_000,
+    tenureYears: 27,
+    startYear: 2028,
+    startMonth: 1,
+    initialRate: 8.5,
+    autoCalcEmi: true,
+    initialOdBalance: 0,
+    baseOdDeposit: 0,
+    trancheSize: 0
+  });
+  const result = simulate(state);
+  assert.equal(result.initialEmi, calcEmi(13_500_000, 8.5, 324));
+});
+
 test("a basic loan simulation produces amortization rows", () => {
   const state = createFreshDefaultState();
   Object.assign(state, {
@@ -1017,8 +1061,9 @@ test("NON_OD agreed 27-year savings scenario pays off by the first extended mont
   assert.equal(result.trancheCount, 4);
   assert.ok(result.finalPrin <= 1e-6, `remaining principal: ${result.finalPrin}; payoff: ${result.payoffMonthYear}; tranches: ${JSON.stringify(result.trancheEvents.map(event => ({ month: event.month, sweptAmt: event.sweptAmt, newPrin: event.newPrin, newEmi: event.newEmi, nextEmiAdjustment: event.nextEmiAdjustment })))}`);
   assert.ok(result.payoffMonths > 0);
-  assert.equal(result.payoffMonths, 325, `expected payoff in payment period 325, got ${result.payoffMonths}`);
-  assert.equal(result.payoffElapsedMonths, 324);
+  assert.ok(result.payoffMonths > 0 && result.payoffMonths <= 324, `expected payoff by the contracted 324th payment, got ${result.payoffMonths}`);
+  assert.equal(result.basePayoffMonths, 324);
+  assert.equal(result.payoffElapsedMonths, result.payoffMonths - 1);
   assert.equal(result.basePayoffElapsedMonths, elapsedMonthsFromPaymentPeriods(2028, 1, result.basePayoffMonths));
   assert.equal(result.monthsSaved, Math.max(0, result.basePayoffElapsedMonths - result.payoffElapsedMonths));
   assert.equal(result.finalEmi, 0);
