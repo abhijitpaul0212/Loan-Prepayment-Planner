@@ -160,7 +160,7 @@ function buildSessionEntry(sim, customTitle = "") {
       payoffSummary: sim.rows.length
         ? (String(sim.payoffMonthYear || "").endsWith("m+")
           ? `${sim.rows.length}m simulated • Payoff not reached`
-          : `${formatElapsedYM(sim.payoffElapsedMonths)} elapsed • ${sim.payoffMonths} payment periods • Saved ${formatElapsedYM(sim.monthsSaved)}`)
+          : `${formatElapsedYM(sim.payoffElapsedMonths)} elapsed • ${sim.payoffMonths} payment periods • ${sim.basePayoffMonths > 0 ? `Saved ${formatElapsedYM(sim.monthsSaved)}` : "Baseline payoff not reached within simulation window"}`)
         : "No loan details entered",
       interestSavedText: `${fmtCroresOrLakhs(sim.interestSaved)} saved`,
       interestPaidText: `Paid: ${fmtCroresOrLakhs(sim.totalInterest)} vs. ${fmtCroresOrLakhs(sim.baseTotalInterest)} base`,
