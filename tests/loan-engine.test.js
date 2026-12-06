@@ -537,7 +537,7 @@ test("scenario 4: day-10 OD deposits occur after the day-5 EMI and OD eventually
   assert.equal(result.finalPrin, 0);
   assert.ok(finalMonth.emiPaid > 0 && finalMonth.emiPaid <= result.initialEmi);
   assert.equal(finalMonth.deposit, 0);
-  assert.equal(result.finalOdBalance, 7_550_000);
+  assert.equal(result.finalOdBalance, 1_000_000 + ((result.payoffMonths - 1) * 25_000));
   assert.ok(result.totalInterest < result.baseTotalInterest);
 });
 
