@@ -11,6 +11,9 @@ const [html, app, styles] = await Promise.all([
 
 test("fresh application state starts blank with no sample scenario", () => {
   const state = createFreshDefaultState();
+  // The calculation-engine factory remains OD-compatible; the UI applies its
+  // Non-OD default separately so this preference cannot alter engine scenarios.
+  assert.equal(state.facilityType, "OD");
   for (const key of [
     "principal", "tenureYears", "startYear", "startMonth", "depositDay",
     "emiDay", "initialRate", "customEmi", "initialOdBalance", "baseOdDeposit",
@@ -20,6 +23,16 @@ test("fresh application state starts blank with no sample scenario", () => {
   }
   assert.deepEqual(state.roiResets, []);
   assert.deepEqual(state.overrides, {});
+});
+
+
+
+test("application UI defaults the facility selector and reset action to Non-OD", () => {
+  assert.match(html, /<option value="NON_OD" selected>Non-OD Home Loan<\\/option>\\s*<option value="OD">OD Home Loan<\\/option>/);
+  assert.ok(app.includes('function createFreshApplicationState()'));
+  assert.ok(app.includes('return { ...createFreshDefaultState(), facilityType: "NON_OD" };'));
+  assert.ok(app.includes('let state = createFreshApplicationState();'));
+  assert.ok(app.includes('state = createFreshApplicationState();'));
 });
 
 test("all primary controls exist in markup and are wired by the application", () => {
