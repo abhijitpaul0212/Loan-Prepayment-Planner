@@ -9,6 +9,7 @@ import {
   fmtLakhs,
   fmtCroresOrLakhs,
   formatElapsedYM,
+  calcDateAwareEmi,
   calcEmi,
   monthLabel,
   simulate
@@ -813,7 +814,20 @@ function refreshAll(rerenderResets = false) {
   const rawInitOd = numOrZero(state.initialOdBalance);
   const netMode = state.initialOdAccountingMode === "net_disbursement" || (!state.initialOdAccountingMode && state.deductInitialOdFromPrincipal);
   const draftInitPrin = Math.max(0, rawPrin - (netMode ? rawInitOd : 0));
-  const sim = { initPrin: draftInitPrin, computedBaseEmi: calcEmi(draftInitPrin, numOrZero(state.initialRate), numOrZero(state.tenureYears) * 12) };
+  const startYear = Math.round(numOrZero(state.startYear)) || 2001;
+  const startMonth = Math.round(numOrZero(state.startMonth));
+  const startMonthIndex = startMonth >= 1 && startMonth <= 12 ? startMonth - 1 : 0;
+  const sim = {
+    initPrin: draftInitPrin,
+    computedBaseEmi: calcDateAwareEmi(
+      draftInitPrin,
+      numOrZero(state.initialRate),
+      numOrZero(state.tenureYears) * 12,
+      startYear,
+      startMonthIndex,
+      Math.round(numOrZero(state.emiDay)) || 5
+    )
+  };
 
   document.getElementById("lblPrincipal").textContent = rawPrin > 0 ? fmtLakhs(rawPrin) : "";
   document.getElementById("lblInitialOd").textContent = rawInitOd > 0 ? fmtLakhs(rawInitOd) : "";
