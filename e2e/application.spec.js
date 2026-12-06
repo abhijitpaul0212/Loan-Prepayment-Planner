@@ -11,6 +11,8 @@ test.beforeEach(async ({ page }) => {
 
 async function fillScenario(page) {
   await page.goto("/");
+  // This shared fixture configures an OD scenario; fresh app default is Non-OD.
+  await page.locator("#facilityType").selectOption("OD");
   await page.locator("#principal").fill("135000000");
   await page.locator("#tenureYears").fill("27");
   await page.locator("#startYear").fill("2028");
@@ -362,6 +364,8 @@ test("Non-OD saved session and JSON backup preserve facility inputs and restore 
 
 test("switching facility modes preserves independent OD and Non-OD inputs and calculations", async ({ page }) => {
   await page.goto("/");
+  // Begin the OD half of this round-trip test explicitly; the fresh default is Non-OD.
+  await page.locator("#facilityType").selectOption("OD");
   await page.locator("#principal").fill("3000000");
   await page.locator("#tenureYears").fill("10");
   await page.locator("#startYear").fill("2028");
