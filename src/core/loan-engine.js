@@ -170,6 +170,10 @@ function simulateNonOd(state) {
   const tenureMonths = Math.round(Math.max(0, numOrZero(state.tenureYears)) * 12);
   const initPrin = Math.max(0, numOrZero(state.principal));
   const initRate = Math.max(0, numOrZero(state.initialRate));
+  const enteredYear = Math.round(numOrZero(state.startYear));
+  const enteredMonth = Math.round(numOrZero(state.startMonth));
+  const startYear = enteredYear >= 1 ? enteredYear : 2001;
+  const startMonthIndex = enteredMonth >= 1 && enteredMonth <= 12 ? enteredMonth - 1 : 0;
   const requestedEmiDay = Math.round(numOrZero(state.emiDay)) || 5;
   if (initPrin <= 0 || tenureMonths <= 0) {
     return {
@@ -201,10 +205,6 @@ function simulateNonOd(state) {
     const mi = Math.round(numOrZero(ev.monthIndex));
     if (mi >= 1 && ev.newRate !== "" && ev.newRate !== null && ev.newRate !== undefined) resetMap.set(Math.min(tenureMonths, mi), ev);
   });
-  const enteredYear = Math.round(numOrZero(state.startYear));
-  const enteredMonth = Math.round(numOrZero(state.startMonth));
-  const startYear = enteredYear >= 1 ? enteredYear : 2001;
-  const startMonthIndex = enteredMonth >= 1 && enteredMonth <= 12 ? enteredMonth - 1 : 0;
   let activeRate = initRate;
   let accruedInterest = 0;
   // Interest accrued since the most recent EMI is tracked separately so a month-end
