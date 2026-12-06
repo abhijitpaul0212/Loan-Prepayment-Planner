@@ -224,6 +224,7 @@ function simulateNonOd(state) {
   const rows = [];
   let basePrin = initPrin;
   let baseAccrued = 0;
+  let baseActiveEmi = initialEmi;
   let baseTotalInterest = 0;
   let basePayoffMonths = 0;
 
