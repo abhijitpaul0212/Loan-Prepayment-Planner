@@ -47,12 +47,36 @@ function parseCsv(text) {
 
 test("fresh load is blank and has no sample ledger or saved sessions", async ({ page }) => {
   await page.goto("/");
+  await expect(page.locator("#facilityType")).toHaveValue("NON_OD");
+  await expect(page.locator("#odControlsCard")).toBeHidden();
+  await expect(page.locator("#nonOdControlsCard")).toBeVisible();
   for (const id of ["principal", "tenureYears", "startYear", "startMonth", "initialRate", "initialOdBalance", "baseOdDeposit"]) {
     await expect(page.locator("#" + id)).toHaveValue("");
   }
   await expect(page.locator("#ledgerBody")).toContainText("No schedule rows yet");
   await expect(page.locator("#savedSessionsList")).toContainText("No saved sessions yet");
   await expect(page.locator("#chartSvg path")).toHaveCount(0);
+});
+
+test("Non-OD is the fresh and reset default while OD remains selectable", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("#facilityType")).toHaveValue("NON_OD");
+  await expect(page.locator("#odControlsCard")).toBeHidden();
+  await expect(page.locator("#nonOdControlsCard")).toBeVisible();
+
+  // The user can still switch to OD and receives the OD-specific controls.
+  await page.locator("#facilityType").selectOption("OD");
+  await expect(page.locator("#facilityType")).toHaveValue("OD");
+  await expect(page.locator("#odControlsCard")).toBeVisible();
+  await expect(page.locator("#nonOdControlsCard")).toBeHidden();
+
+  // Reset returns to the requested Non-OD default.
+  await page.locator("#btnResetDefaults").click();
+  await expect(page.locator("#facilityType")).toHaveValue("NON_OD");
+  await expect(page.locator("#odControlsCard")).toBeHidden();
+  await expect(page.locator("#nonOdControlsCard")).toBeVisible();
+  await expect(page.locator("#principal")).toHaveValue("");
+  await expect(page.locator("#ledgerBody")).toContainText("No schedule rows yet");
 });
 
 test("browser saved sessions persist across reload and restore the saved calculator state", async ({ page }) => {
