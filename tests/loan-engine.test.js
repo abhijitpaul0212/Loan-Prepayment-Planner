@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createFreshDefaultState } from "../src/state.js";
-import { calcEmi, elapsedMonthsFromPaymentPeriods, formatElapsedYM, fmtLakhs, simulate } from "../src/core/loan-engine.js";
+import { calcDateAwareEmi, calcEmi, elapsedMonthsFromPaymentPeriods, formatElapsedYM, fmtLakhs, simulate } from "../src/core/loan-engine.js";
 
 test("fresh state has no sample scenario", () => {
   const state = createFreshDefaultState();
@@ -62,7 +62,7 @@ test("Non-OD automatic EMI follows actual/actual daily accrual and pays off on t
   assert.ok(Math.abs(result.totalInterest - result.baseTotalInterest) < 1e-6);
 });
 
-test("OD automatic EMI continues using the existing monthly EMI formula", () => {
+test("OD automatic EMI uses the same date-aware Actual/Actual solver as Non-OD", () => {
   const state = createFreshDefaultState();
   Object.assign(state, {
     facilityType: "OD",
@@ -77,7 +77,9 @@ test("OD automatic EMI continues using the existing monthly EMI formula", () => 
     trancheSize: 0
   });
   const result = simulate(state);
-  assert.equal(result.initialEmi, calcEmi(13_500_000, 8.5, 324));
+  assert.equal(result.initialEmi, calcDateAwareEmi(13_500_000, 8.5, 324, 2028, 0, 5));
+  const nonOd = simulate({ ...state, facilityType: "NON_OD" });
+  assert.equal(result.initialEmi, nonOd.initialEmi);
 });
 
 test("a basic loan simulation produces amortization rows", () => {
@@ -1068,4 +1070,43 @@ test("NON_OD agreed 27-year savings scenario pays off by the first extended mont
   assert.equal(result.monthsSaved, Math.max(0, result.basePayoffElapsedMonths - result.payoffElapsedMonths));
   assert.equal(result.finalEmi, 0);
   assert.ok(result.finalOdBalance >= 200_000);
+});
+
+
+test("OD low-EMI schedule reports unreached payoff beyond the contractual horizon", () => {
+  const state = createFreshDefaultState();
+  Object.assign(state, {
+    facilityType: "OD",
+    principal: 1_000_000,
+    tenureYears: 1,
+    startYear: 2028,
+    startMonth: 1,
+    initialRate: 8.5,
+    autoCalcEmi: false,
+    customEmi: 1,
+    initialOdBalance: 0,
+    baseOdDeposit: 0,
+    trancheSize: 0
+  });
+  const result = simulate(state);
+  assert.equal(result.rows.length, 132);
+  assert.ok(result.finalPrin > 0);
+  assert.equal(result.payoffMonths, 0);
+  assert.equal(result.payoffMonthYear, "132m+");
+});
+
+test("OD and Non-OD auto EMI stay aligned for the same principal, rate, calendar and tenure", () => {
+  const common = {
+    principal: 13_500_000,
+    tenureYears: 27,
+    startYear: 2028,
+    startMonth: 1,
+    initialRate: 8.5,
+    autoCalcEmi: true,
+    emiDay: 31
+  };
+  const od = simulate({ ...createFreshDefaultState(), ...common, facilityType: "OD" });
+  const nonOd = simulate({ ...createFreshDefaultState(), ...common, facilityType: "NON_OD" });
+  assert.equal(od.initialEmi, nonOd.initialEmi);
+  assert.ok(od.initialEmi > 0);
 });
