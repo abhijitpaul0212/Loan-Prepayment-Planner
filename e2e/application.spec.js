@@ -108,9 +108,14 @@ test("manual EMI waits for Calculate and reports zero months saved without OD pa
   await page.locator("#initialRate").fill("8.4");
   await page.locator("#autoCalcEmi").uncheck();
   await page.locator("#customEmi").fill("100000");
-  await page.locator("#initialOdBalance").fill("0");
-  await page.locator("#baseOdDeposit").fill("0");
-  await page.locator("#trancheSize").fill("0");
+  // This is a Non-OD scenario under the new fresh-load default. Explicitly
+  // disable savings-driven prepayments instead of interacting with hidden OD fields.
+  await page.locator("#initialSavings").fill("0");
+  await page.locator("#monthlySavings").fill("0");
+  await page.locator("#prepaymentTarget").fill("0");
+  await page.locator("#prepaymentIntervalMonths").fill("0");
+  await page.locator("#savingsReserve").fill("0");
+  await page.locator("#maxPrepayments").fill("0");
   await expect(page.locator("#ledgerBody")).toContainText("No schedule rows yet");
   await page.locator("#btnCalculate").click();
   await expect(page.locator("#kpiRow")).toContainText("₹1,00,000");
