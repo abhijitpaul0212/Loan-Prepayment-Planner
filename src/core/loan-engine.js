@@ -128,7 +128,7 @@ export function calcDateAwareEmi(principal, annualRate, months, firstYear, first
   const openingAccrued = Math.max(0, Number(openingAccruedInterest) || 0);
   const rate = Math.max(0, Number(annualRate) || 0);
   if (openingPrincipal <= 0) return 0;
-  if (rate === 0) return openingPrincipal / paymentMonths;
+  if (rate === 0) return (openingPrincipal + openingAccrued) / paymentMonths;
 
   // Solve the payment against the exact daily-accrual calendar used by
   // simulateNonOd, rather than the nominal monthly-rate approximation.
